@@ -7,16 +7,23 @@ environment:
   sdk: ^3.4.0
 
 dependencies:
-  mqtt_client: ^10.14.0
+  flutter:
+    sdk: flutter
   shared_preferences: ^2.5.6
   sqflite: ^2.4.6
+  google_fonts: ^6.2.1
+  fl_chart: ^0.69.0
+  firebase_core: ^5.2.0
+  firebase_database: ^13.1.0
+  firebase_auth: ^7.1.0
+  flutter_dotenv: ^6.0.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter:
-    sdk: flutter
-  google_fonts: ^6.2.1
-  fl_chart: ^0.69.0
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - .env
