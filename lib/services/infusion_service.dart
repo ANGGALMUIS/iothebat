@@ -12,8 +12,15 @@ class InfusionService {
     databaseURL: AppConfig.firebaseDatabaseUrl,
   );
 
-  DatabaseReference get _monitoringRef =>
-      _database.ref('infusion/monitoring');
+  DatabaseReference get _monitoringRef => _database.ref('infusion/monitoring');
+
+  DatabaseReference get _buzzerCommandRef =>
+      _database.ref('infusion/commands/buzzer_enabled');
+
+  /// Mengirim perintah untuk mengaktifkan atau mematikan buzzer perangkat.
+  Future<void> setBuzzerEnabled(bool enabled) {
+    return _buzzerCommandRef.set(enabled);
+  }
 
   /// Mendengarkan perubahan data monitoring secara real-time.
   Stream<InfusionMonitoring?> monitoringStream() {
@@ -67,14 +74,11 @@ class InfusionService {
         }
       }
 
-      records.sort(
-        (a, b) => a.timestampMs.compareTo(b.timestampMs),
-      );
+      records.sort((a, b) => a.timestampMs.compareTo(b.timestampMs));
 
       return records;
     });
   }
-
 
   /// Mendengarkan riwayat alarm dan peringatan secara realtime.
   Stream<List<InfusionEvent>> eventsStream({int limit = 100}) {
@@ -92,10 +96,7 @@ class InfusionService {
         if (value is Map) {
           final data = Map<String, dynamic>.from(value);
 
-          final record = InfusionEvent.fromMap(
-            child.key ?? '',
-            data,
-          );
+          final record = InfusionEvent.fromMap(child.key ?? '', data);
 
           if (record.timestampMs > 0) {
             records.add(record);
@@ -103,13 +104,9 @@ class InfusionService {
         }
       }
 
-      records.sort(
-        (a, b) => b.timestampMs.compareTo(a.timestampMs),
-      );
+      records.sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
 
       return records;
     });
   }
-
-
 }

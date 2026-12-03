@@ -1,4 +1,3 @@
-
 class InfusionMonitoring {
   final double? weight;
   final int? dropCount;
@@ -7,6 +6,7 @@ class InfusionMonitoring {
   final double? dropFactor;
   final String status;
   final String device;
+  final bool? buzzerActive;
   final int? updatedAtMs;
 
   const InfusionMonitoring({
@@ -17,6 +17,7 @@ class InfusionMonitoring {
     this.dropFactor,
     required this.status,
     required this.device,
+    this.buzzerActive,
     this.updatedAtMs,
   });
 
@@ -24,12 +25,14 @@ class InfusionMonitoring {
     return InfusionMonitoring(
       weight: (map['weight'] as num?)?.toDouble(),
       dropCount: (map['drop_count'] as num?)?.toInt(),
-      dropsPerMinute:
-          (map['drops_per_minute'] as num?)?.toDouble(),
+      dropsPerMinute: (map['drops_per_minute'] as num?)?.toDouble(),
       flowRate: (map['flow_rate'] as num?)?.toDouble(),
       dropFactor: (map['drop_factor'] as num?)?.toDouble(),
       status: map['status']?.toString() ?? 'unknown',
       device: map['device']?.toString() ?? 'unknown',
+      buzzerActive: map['buzzer_active'] is bool
+          ? map['buzzer_active'] as bool
+          : null,
       updatedAtMs: (map['updated_at_ms'] as num?)?.toInt(),
     );
   }

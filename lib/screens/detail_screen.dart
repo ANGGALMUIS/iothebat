@@ -1,27 +1,33 @@
-
 import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../models/infusion_monitoring.dart';
+import '../services/infusion_service.dart';
 import '../theme.dart';
 import '../widgets/bag.dart';
 import '../widgets/common.dart';
 import 'grafik_screen.dart';
 
-class DetailScreen extends StatelessWidget {
+class DetailScreen extends StatefulWidget {
   final InfusionMonitoring data;
   final bool isOnline;
 
-  const DetailScreen({
-    super.key,
-    required this.data,
-    required this.isOnline,
-  });
+  const DetailScreen({super.key, required this.data, required this.isOnline});
 
-  static const double _targetVolume = 500;
-  static const double _differenceThreshold = 20;
+  @override
+  State<DetailScreen> createState() => _DetailScreenState();
+}
 
-  Level get _level {
+class _DetailScreenState extends State<DetailScreen> {
+  final InfusionService _infusionService = InfusionService();
+  late final Stream<InfusionMonitoring?> _monitoringStream =
+      _infusionService.monitoringStream();
+  bool _sendingBuzzerCommand = false;
+  String? _buzzerCommandError;
+
+  static const int _offlineAfterSeconds = 15;
+
+  Level _getLevel(InfusionMonitoring data, bool isOnline) {
     if (!isOnline) return Level.info;
 
     final status = data.status.toLowerCase();
@@ -46,15 +52,23 @@ class DetailScreen extends StatelessWidget {
     return Level.info;
   }
 
+  bool _isOnline(InfusionMonitoring data) {
+    final updatedAt = data.updatedAt;
+    if (updatedAt == null) return false;
+
+    final age = DateTime.now().difference(updatedAt).inSeconds;
+    return age <= _offlineAfterSeconds && age >= 0;
+  }
+
   String _format(double? value, String unit) {
     if (value == null) return 'Belum tersedia';
     return '${value.toStringAsFixed(1)} $unit';
   }
 
-  String get _statusTitle {
+  String _statusTitle(Level level, bool isOnline) {
     if (!isOnline) return 'Perangkat offline';
 
-    return switch (_level) {
+    return switch (level) {
       Level.alarm => 'Aliran infus bermasalah',
       Level.warn => 'Perlu pemeriksaan',
       Level.ok => 'Monitoring normal',
@@ -62,20 +76,63 @@ class DetailScreen extends StatelessWidget {
     };
   }
 
+  Future<void> _turnOffBuzzer() async {
+    setState(() {
+      _sendingBuzzerCommand = true;
+      _buzzerCommandError = null;
+    });
+
+    try {
+      await _infusionService.setBuzzerEnabled(false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Perintah mematikan buzzer dikirim ke perangkat.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _buzzerCommandError = 'Gagal mengirim perintah: $error';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sendingBuzzerCommand = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final style = styleOf(_level);
+    return StreamBuilder<InfusionMonitoring?>(
+      stream: _monitoringStream,
+      builder: (context, snapshot) {
+        final data = snapshot.data ?? widget.data;
+        final isOnline = snapshot.hasData ? _isOnline(data) : widget.isOnline;
+        final level = _getLevel(data, isOnline);
+        return _buildScreen(context, data, isOnline, level);
+      },
+    );
+  }
+
+  Widget _buildScreen(
+    BuildContext context,
+    InfusionMonitoring data,
+    bool isOnline,
+    Level level,
+  ) {
+    final style = styleOf(level);
 
     final weightValid = data.hasValidWeight;
     final weight = weightValid ? data.weight : null;
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: detailBar(
-        context,
-        'Bed 01',
-        action: LevelChip(_level),
-      ),
+      appBar: detailBar(context, 'Bed 01', action: LevelChip(level)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
@@ -92,10 +149,7 @@ class DetailScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                DripIllustration(
-                  fill: 0,
-                  width: 72,
-                ),
+                DripIllustration(fill: 0, width: 72),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -182,7 +236,7 @@ class DetailScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _statusTitle,
+                        _statusTitle(level, isOnline),
                         style: ts(13.5, FontWeight.w700, style.text),
                       ),
                       const SizedBox(height: 2),
@@ -199,16 +253,23 @@ class DetailScreen extends StatelessWidget {
             ),
           ),
 
+          if (level == Level.alarm) ...[
+            const SizedBox(height: 10),
+            _BuzzerControl(
+              isActive: data.buzzerActive,
+              isSending: _sendingBuzzerCommand,
+              error: _buzzerCommandError,
+              onTurnOff: _sendingBuzzerCommand ? null : _turnOffBuzzer,
+            ),
+          ],
+
           const SizedBox(height: 18),
 
           Text('Ringkasan sensor', style: ts(15, FontWeight.w700)),
           const SizedBox(height: 10),
 
           Panel(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 2,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             child: Column(
               children: [
                 _InfoRow(
@@ -324,19 +385,93 @@ class DetailScreen extends StatelessWidget {
               style: ts(11, FontWeight.w500, C.muted),
             ),
 
-            const SizedBox(height: 20),
+          const SizedBox(height: 20),
 
-            PillButton(
-              'Lihat grafik & verifikasi',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const GrafikScreen(),
-                  ),
-                );
-              },
+          PillButton(
+            'Lihat grafik & verifikasi',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const GrafikScreen()),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BuzzerControl extends StatelessWidget {
+  final bool? isActive;
+  final bool isSending;
+  final String? error;
+  final VoidCallback? onTurnOff;
+
+  const _BuzzerControl({
+    required this.isActive,
+    required this.isSending,
+    required this.error,
+    required this.onTurnOff,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final status = switch (isActive) {
+      true => 'Aktif',
+      false => 'Mati',
+      null => 'Belum diketahui',
+    };
+    final statusColor = isActive == true ? C.alarmText : C.muted;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: C.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: C.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isActive == true ? Icons.volume_up : Icons.volume_off,
+                size: 19,
+                color: statusColor,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Status buzzer',
+                  style: ts(13, FontWeight.w600, C.ink),
+                ),
+              ),
+              Text(status, style: ts(13, FontWeight.w700, statusColor)),
+            ],
+          ),
+          if (isActive != false) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onTurnOff,
+                icon: isSending
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.volume_off),
+                label: Text(isSending ? 'Mengirim...' : 'Matikan buzzer'),
+              ),
             ),
+          ],
+          if (error != null) ...[
+            const SizedBox(height: 6),
+            Text(error!, style: ts(12, FontWeight.w500, C.alarmText)),
+          ],
         ],
       ),
     );
@@ -350,13 +485,7 @@ class _InfoRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _InfoRow(
-    this.icon,
-    this.tint,
-    this.color,
-    this.label,
-    this.value,
-  );
+  const _InfoRow(this.icon, this.tint, this.color, this.label, this.value);
 
   @override
   Widget build(BuildContext context) {
@@ -366,9 +495,7 @@ class _InfoRow extends StatelessWidget {
         children: [
           IconChip(icon, tint, color, size: 30),
           const SizedBox(width: 12),
-          Expanded(
-            child: Text(label, style: ts(13.5, FontWeight.w500)),
-          ),
+          Expanded(child: Text(label, style: ts(13.5, FontWeight.w500))),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
@@ -387,10 +514,7 @@ class _VerificationRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _VerificationRow({
-    required this.label,
-    required this.value,
-  });
+  const _VerificationRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
