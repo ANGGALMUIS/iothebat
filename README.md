@@ -69,7 +69,7 @@ Volume target belum dikirim perangkat; deteksi aliran berhenti belum
 diterapkan; ambang selisih 20 mL hanya indikator visual grafik. Ambang ETA
 (5–30 menit) memang dapat diubah, disimpan lokal, lalu disinkronkan ke
 `infusion/pengaturan/lead_time_menit`. Telegram hanya ditampilkan dari flag
-event; kontrol buzzer belum terhubung ke perangkat.
+event; kontrol buzzer terhubung melalui detail perangkat saat status alarm.
 
 ## Notifikasi ETA (Firebase Cloud Messaging)
 
@@ -179,3 +179,13 @@ Studio terpasang, gunakan JBR Android Studio di PowerShell:
    Home menganggap perangkat offline setelah 15 detik tanpa pembaruan.
 
 Tes otomatis: `flutter test`.
+
+## Integrasi buzzer ESP32
+
+Kontrol buzzer pada detail perangkat muncul saat status monitoring adalah alarm.
+Aplikasi membaca status aktual dari `infusion/monitoring/buzzer_active` (boolean)
+dan mengirim perintah mati dengan menulis `false` ke
+`infusion/commands/buzzer_enabled`. Agar status UI akurat dan perintah berfungsi,
+firmware ESP32 perlu membaca node perintah tersebut, mengendalikan buzzer, lalu
+menulis status aktualnya ke `buzzer_active`. Jika status aktual belum dikirim,
+aplikasi menampilkan "Belum diketahui".
