@@ -1,10 +1,15 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+import 'config/app_config.dart';
 import 'firebase_options.dart';
 import 'screens/auth_gate.dart';
+import 'services/eta_background_service.dart';
+import 'services/notifikasi_service.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -15,6 +20,26 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  if (AppConfig.useFirebaseDatabaseEmulator) {
+    // Keep localhost unchanged for physical Android devices using adb reverse.
+    FirebaseDatabase.instanceFor(
+      app: Firebase.app(),
+      databaseURL: AppConfig.firebaseDatabaseUrl,
+    ).useDatabaseEmulator(
+      AppConfig.firebaseDatabaseEmulatorHost,
+      AppConfig.firebaseDatabaseEmulatorPort,
+      automaticHostMapping: false,
+    );
+  }
+
+  // Siapkan penerima FCM, topik, dan izin notifikasi.
+  unawaited(
+    NotifikasiService.instance.mintaIzin().catchError((_) => false),
+  );
+
+  // Prediksi ML berjalan di perangkat dan diperbarui di latar belakang.
+  EtaBackgroundService.instance.start();
 
   runApp(const DripApp());
 }

@@ -7,7 +7,9 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 class RiwayatScreen extends StatefulWidget {
-  const RiwayatScreen({super.key});
+  const RiwayatScreen({super.key, this.service});
+
+  final InfusionService? service;
 
   @override
   State<RiwayatScreen> createState() => _RiwayatScreenState();
@@ -15,10 +17,27 @@ class RiwayatScreen extends StatefulWidget {
 
 class _RiwayatScreenState extends State<RiwayatScreen> {
   int _filter = 0;
+  final Set<String> _updatingEvents = {};
 
   static const _labels = ['Semua', 'Alarm', 'Peringatan'];
 
-  final InfusionService _service = InfusionService();
+  late final InfusionService _service = widget.service ?? InfusionService();
+
+  Future<void> _tandaiDitangani(InfusionEvent event) async {
+    setState(() => _updatingEvents.add(event.id));
+    try {
+      await _service.tandaiEventDitangani(event.id);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Gagal memperbarui alarm di Firebase: $e')),
+        );
+    } finally {
+      if (mounted) setState(() => _updatingEvents.remove(event.id));
+    }
+  }
 
   Level _getLevel(InfusionEvent event) {
     if (event.isAlarm) return Level.alarm;
@@ -143,6 +162,17 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                         event: event,
                         level: _getLevel(event),
                         time: _formatTime(event.timestamp),
+                        handledTime: event.handledAtMs == null
+                            ? null
+                            : _formatTime(
+                                DateTime.fromMillisecondsSinceEpoch(
+                                  event.handledAtMs!,
+                                ).toLocal(),
+                              ),
+                        isUpdating: _updatingEvents.contains(event.id),
+                        onMarkHandled: event.isAlarm && !event.handled
+                            ? () => _tandaiDitangani(event)
+                            : null,
                       ),
                     ),
                 ],
@@ -159,11 +189,17 @@ class _Item extends StatelessWidget {
   final InfusionEvent event;
   final Level level;
   final String time;
+  final String? handledTime;
+  final bool isUpdating;
+  final VoidCallback? onMarkHandled;
 
   const _Item({
     required this.event,
     required this.level,
     required this.time,
+    required this.handledTime,
+    required this.isUpdating,
+    required this.onMarkHandled,
   });
 
   @override
@@ -226,6 +262,43 @@ class _Item extends StatelessWidget {
                   event.detail,
                   style: ts(12.5, FontWeight.w500, C.muted, 1.35),
                 ),
+                if (onMarkHandled != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: isUpdating ? null : onMarkHandled,
+                      icon: isUpdating
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Icon(Icons.check_circle_outline, size: 16),
+                      label: const Text('Sudah ditangani'),
+                    ),
+                  ),
+                ] else if (event.handled) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle,
+                        size: 14,
+                        color: C.okText,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        handledTime == null
+                            ? 'Sudah ditangani'
+                            : 'Sudah ditangani · $handledTime',
+                        style: ts(11.5, FontWeight.w600, C.okText),
+                      ),
+                    ],
+                  ),
+                ],
                 if (event.telegramSent) ...[
                   const SizedBox(height: 8),
                   Row(

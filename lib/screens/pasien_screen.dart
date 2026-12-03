@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -12,11 +13,44 @@ import 'detail_screen.dart';
 
 final InfusionService _infusionService = InfusionService();
 
-class PasienScreen extends StatelessWidget {
+class PasienScreen extends StatefulWidget {
   const PasienScreen({super.key});
 
-  static const double _targetVolume = 500;
+  @override
+  State<PasienScreen> createState() => _PasienScreenState();
+}
+
+class _PasienScreenState extends State<PasienScreen> {
   static const int _offlineAfterSeconds = 15;
+
+  Stream<InfusionMonitoring?>? _monitoringStream;
+  Timer? _loadingTimer;
+  bool _loadingTimedOut = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startMonitoring();
+  }
+
+  void _startMonitoring() {
+    _loadingTimedOut = false;
+    _monitoringStream = _infusionService.monitoringStream();
+    _loadingTimer?.cancel();
+    _loadingTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted) setState(() => _loadingTimedOut = true);
+    });
+  }
+
+  void _retryMonitoring() {
+    setState(_startMonitoring);
+  }
+
+  @override
+  void dispose() {
+    _loadingTimer?.cancel();
+    super.dispose();
+  }
 
   Level _getLevel(InfusionMonitoring data, bool online) {
     if (!online) return Level.info;
@@ -72,11 +106,35 @@ class PasienScreen extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: StreamBuilder<InfusionMonitoring?>(
-          stream: _infusionService.monitoringStream(),
+          stream: _monitoringStream,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting &&
                 !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              if (!_loadingTimedOut) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Firebase belum merespons. Periksa koneksi, alamat '
+                        'emulator, dan aturan database.',
+                        textAlign: TextAlign.center,
+                        style: ts(13, FontWeight.w500, C.alarmText),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton.icon(
+                        onPressed: _retryMonitoring,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Coba lagi'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
             }
 
             if (snapshot.hasError) {
@@ -99,9 +157,7 @@ class PasienScreen extends StatelessWidget {
                     _offlineAfterSeconds &&
                 DateTime.now().difference(data.updatedAt!).inSeconds >= 0;
 
-            final level = data == null
-                ? Level.info
-                : _getLevel(data, online);
+            final level = data == null ? Level.info : _getLevel(data, online);
 
             final alarmCount = level == Level.alarm ? 1 : 0;
             final warnCount = level == Level.warn ? 1 : 0;
@@ -109,10 +165,6 @@ class PasienScreen extends StatelessWidget {
             final attention = alarmCount + warnCount;
 
             final weightValid = data?.hasValidWeight ?? false;
-            final remaining = weightValid ? data!.weight! : null;
-            final fill = remaining == null
-                ? 0.0
-                : (remaining / _targetVolume).clamp(0.0, 1.0);
 
             return ListView(
               padding: EdgeInsets.zero,
@@ -283,27 +335,28 @@ class PasienScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Perangkat monitoring', style: ts(15, FontWeight.w700)),
+                      Text('Perangkat monitoring',
+                          style: ts(15, FontWeight.w700)),
                       const SizedBox(height: 10),
                       Panel(
-                         onTap: data == null
-                          ? null
-                          : () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => DetailScreen(
-                                    data: data,
-                                    isOnline: online,
+                        onTap: data == null
+                            ? null
+                            : () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => DetailScreen(
+                                      data: data,
+                                      isOnline: online,
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
                         padding: const EdgeInsets.all(14),
                         child: Row(
                           children: [
                             BagIcon(
-                              fill: fill,
+                              fill: 0,
                               width: 34,
                               height: 50,
                             ),
@@ -339,17 +392,26 @@ class PasienScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text('Ringkasan pembacaan', style: ts(15, FontWeight.w700)),
+                      Text('Ringkasan pembacaan',
+                          style: ts(15, FontWeight.w700)),
                       const SizedBox(height: 10),
                       Panel(
                         padding: const EdgeInsets.all(14),
                         child: Column(
                           children: [
                             _DataRow(
-                              'Berat cairan',
+                              'Berat terbaca',
                               weightValid
                                   ? '${data!.weight!.toStringAsFixed(1)} g'
                                   : 'Belum tersedia',
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Level volume belum dikalibrasi dari berat kantong.',
+                                style: ts(11.5, FontWeight.w500, C.muted),
+                              ),
                             ),
                             const Divider(height: 18, color: C.line),
                             _DataRow(
@@ -500,5 +562,3 @@ class _Legend extends StatelessWidget {
     );
   }
 }
-
-

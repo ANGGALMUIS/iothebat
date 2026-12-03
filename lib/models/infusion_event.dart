@@ -5,6 +5,9 @@ class InfusionEvent {
   final String detail;
   final int timestampMs;
   final bool telegramSent;
+  final bool handled;
+  final int? handledAtMs;
+  final String? handledBy;
 
   const InfusionEvent({
     required this.id,
@@ -13,6 +16,9 @@ class InfusionEvent {
     required this.detail,
     required this.timestampMs,
     required this.telegramSent,
+    this.handled = false,
+    this.handledAtMs,
+    this.handledBy,
   });
 
   factory InfusionEvent.fromMap(
@@ -24,18 +30,18 @@ class InfusionEvent {
       type: map['type']?.toString() ?? 'info',
       title: map['title']?.toString() ?? 'Kejadian',
       detail: map['detail']?.toString() ?? '',
-      timestampMs:
-          (map['timestamp_ms'] as num?)?.toInt() ?? 0,
+      timestampMs: (map['timestamp_ms'] as num?)?.toInt() ?? 0,
       telegramSent: map['telegram_sent'] == true,
+      handled: map['handled'] == true,
+      handledAtMs: (map['handled_at_ms'] as num?)?.toInt(),
+      handledBy: map['handled_by']?.toString(),
     );
   }
 
-  DateTime get timestamp =>
-      DateTime.fromMillisecondsSinceEpoch(timestampMs);
+  DateTime get timestamp => DateTime.fromMillisecondsSinceEpoch(timestampMs);
 
   bool get isAlarm => type.toLowerCase() == 'alarm';
 
   bool get isWarning =>
-      type.toLowerCase() == 'warning' ||
-      type.toLowerCase() == 'warn';
+      type.toLowerCase() == 'warning' || type.toLowerCase() == 'warn';
 }

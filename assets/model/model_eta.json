@@ -1,0 +1,69 @@
+{
+  "nama_model": "ridge",
+  "target": "sisa_menit",
+  "offset": "baseline",
+  "model_memprediksi": "koreksi",
+  "formulasi": "eta_menit = baseline + koreksi",
+  "nama_fitur": [
+    "laju_tetes",
+    "laju_rata",
+    "kemiringan_laju",
+    "vol_infus",
+    "vol_sisa",
+    "waktu_berjalan"
+  ],
+  "sumber_data": "data\\sesi_simulasi.csv",
+  "mae_loso": {
+    "MAE semua (menit)": 2.84,
+    "MAE 20% akhir (menit)": 0.84
+  },
+  "dilatih_pada": "2026-12-02T19:43:56",
+  "konstanta": {
+    "interval_detik": 2,
+    "massa_kosong_g": 20.0,
+    "kerapatan_g_ml": 1.0,
+    "jendela_rata": 15,
+    "jendela_kemiringan": 30,
+    "jendela_massa": 5,
+    "baseline_maks_menit": 600,
+    "min_baris": 45,
+    "maks_baris": 600,
+    "jendela_laju_detik": 30.0,
+    "ambang_arah": 0.5,
+    "laju_min_tetes_per_menit": 1.0,
+    "laju_ml_min_per_menit": 0.05,
+    "fraksi_min": 1e-06,
+    "fallback_faktor": 3.0,
+    "fallback_offset_menit": 5.0
+  },
+  "catatan": "Model dilatih dari data\\sesi_simulasi.csv. Bila sumber itu data simulasi, akurasi pada alat sungguhan belum tervalidasi. Latih ulang dengan sesi asli sebelum memakai angka akurasi ini sebagai klaim.",
+  "tipe_model": "linear",
+  "linear": {
+    "mean": [
+      43.589497138363406,
+      43.61530575094295,
+      -0.08306419386313658,
+      91.53650115776136,
+      84.75214426143563,
+      48.434669491895676
+    ],
+    "scale": [
+      19.807760307300196,
+      19.79505718149931,
+      3.2663165813248005,
+      55.004399653022716,
+      54.7222110157762,
+      35.127277936816085
+    ],
+    "coef": [
+      -4.792818619769344,
+      4.072287211919631,
+      1.2572997114964117,
+      0.039778646016751074,
+      1.1974408441445354,
+      -0.5635298578047383
+    ],
+    "intercept": 1.6032322478801186,
+    "alpha": 0.37926901907322497
+  }
+}

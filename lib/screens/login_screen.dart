@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'demo_ml_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -152,6 +154,21 @@ class _LoginScreenState extends State<LoginScreen> {
                     padding: EdgeInsets.only(top: 16),
                     child: Center(child: CircularProgressIndicator()),
                   ),
+                if (kDebugMode) ...[
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DemoMlScreen(),
+                      ),
+                    ),
+                    child: Text(
+                      'Uji model ETA tanpa akun',
+                      style: ts(12.5, FontWeight.w600, C.muted),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

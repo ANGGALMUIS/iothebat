@@ -17,6 +17,8 @@ dependencies:
   firebase_database: ^13.1.0
   firebase_auth: ^7.1.0
   flutter_dotenv: ^6.0.2
+  flutter_local_notifications: ^23.0.4
+  firebase_messaging: ^17.1.0
 
 dev_dependencies:
   flutter_test:
@@ -27,3 +29,4 @@ flutter:
 
   assets:
     - .env
+    - assets/model/model_eta.json

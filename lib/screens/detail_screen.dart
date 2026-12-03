@@ -1,8 +1,9 @@
-
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../models/eta_prediksi.dart';
 import '../models/infusion_monitoring.dart';
+import '../services/eta_background_service.dart';
 import '../theme.dart';
 import '../widgets/bag.dart';
 import '../widgets/common.dart';
@@ -17,9 +18,6 @@ class DetailScreen extends StatelessWidget {
     required this.data,
     required this.isOnline,
   });
-
-  static const double _targetVolume = 500;
-  static const double _differenceThreshold = 20;
 
   Level get _level {
     if (!isOnline) return Level.info;
@@ -98,65 +96,82 @@ class DetailScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Perkiraan habis dalam',
-                        style: ts(12, FontWeight.w500, C.muted),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Belum tersedia',
-                        style: ts(21, FontWeight.w800, C.ink),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: C.blueTint,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          'Prediksi ML belum aktif',
-                          style: ts(11, FontWeight.w700, C.blueText),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: ValueListenableBuilder<EtaPrediksi?>(
+                    valueListenable: EtaBackgroundService.instance.prediksi,
+                    builder: (context, eta, _) {
+                      final siap = eta?.berhasil ?? false;
+                      final teks =
+                          eta == null ? 'Menunggu data sensor' : eta.teksEta;
+                      final label = eta?.labelSumber ?? 'Prediksi ML';
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Berat terbaca',
-                            style: ts(12.5, FontWeight.w500, C.muted),
+                            'Perkiraan habis dalam',
+                            style: ts(12, FontWeight.w500, C.muted),
                           ),
+                          const SizedBox(height: 2),
                           Text(
-                            weight == null
-                                ? 'Belum valid'
-                                : '${weight.toStringAsFixed(1)} g',
-                            style: ts(12.5, FontWeight.w700),
+                            teks,
+                            style: ts(
+                              21,
+                              FontWeight.w800,
+                              siap ? C.ink : C.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: siap ? C.blueTint : C.track,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              label,
+                              style: ts(
+                                11,
+                                FontWeight.w700,
+                                siap ? C.blueText : C.muted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Berat terbaca',
+                                style: ts(12.5, FontWeight.w500, C.muted),
+                              ),
+                              Text(
+                                weight == null
+                                    ? 'Belum valid'
+                                    : '${weight.toStringAsFixed(1)} g',
+                                style: ts(12.5, FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(99),
+                            child: LinearProgressIndicator(
+                              value: 0,
+                              minHeight: 8,
+                              backgroundColor: C.track,
+                              color: C.blue,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Volume tersisa belum dapat dihitung tanpa kalibrasi tara dan sensor.',
+                            style: ts(12, FontWeight.w500, C.muted),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: null,
-                          minHeight: 8,
-                          backgroundColor: C.track,
-                          color: C.blue,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Volume tersisa belum dapat dihitung',
-                        style: ts(12, FontWeight.w500, C.muted),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
               ],
@@ -241,7 +256,7 @@ class DetailScreen extends StatelessWidget {
                   Icons.scale_outlined,
                   C.aquaTint,
                   C.aqua,
-                  'Massa cairan',
+                  'Berat load cell',
                   _format(weight, 'g'),
                 ),
                 const Divider(height: 1, color: C.line),
@@ -324,19 +339,19 @@ class DetailScreen extends StatelessWidget {
               style: ts(11, FontWeight.w500, C.muted),
             ),
 
-            const SizedBox(height: 20),
+          const SizedBox(height: 20),
 
-            PillButton(
-              'Lihat grafik & verifikasi',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const GrafikScreen(),
-                  ),
-                );
-              },
-            ),
+          PillButton(
+            'Lihat grafik & verifikasi',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const GrafikScreen(),
+                ),
+              );
+            },
+          ),
         ],
       ),
     );

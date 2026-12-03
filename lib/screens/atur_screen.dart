@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import '../models/infusion_monitoring.dart';
+import '../services/infusion_service.dart';
+import '../services/eta_background_service.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'demo_ml_screen.dart';
 
 class AturScreen extends StatefulWidget {
   const AturScreen({super.key});
@@ -10,8 +14,60 @@ class AturScreen extends StatefulWidget {
 }
 
 class _AturScreenState extends State<AturScreen> {
-  bool _telegram = true;
-  bool _buzzer = true;
+  final InfusionService _service = InfusionService();
+  late final Stream<InfusionMonitoring?> _monitoringStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _monitoringStream = _service.monitoringStream();
+  }
+
+  Future<void> _pilihLeadTime(BuildContext context) async {
+    final sekarang = EtaBackgroundService.instance.leadTimeMenit.value;
+    const pilihan = [5.0, 10.0, 15.0, 20.0, 30.0];
+    final hasil = await showDialog<double>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Beri tahu sebelum habis'),
+        children: [
+          for (final menit in pilihan)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, menit),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${menit.toStringAsFixed(0)} menit',
+                      style: ts(14, FontWeight.w600),
+                    ),
+                  ),
+                  if (menit == sekarang)
+                    const Icon(Icons.check, size: 18, color: C.blue),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (hasil != null) {
+      try {
+        await EtaBackgroundService.instance.setLeadTimeMenit(hasil);
+      } catch (e) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Gagal menyimpan atau menyinkronkan ambang. Pengirim FCM '
+                'mungkin masih memakai nilai lama: $e',
+              ),
+            ),
+          );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Column(children: [
@@ -20,41 +76,161 @@ class _AturScreenState extends State<AturScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: C.blueTint,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: C.blue),
-                ),
-                child: Row(children: [
-                  const IconChip(Icons.memory, Colors.white, C.blue, size: 40),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Perangkat', style: ts(11.5, FontWeight.w500, C.muted)),
-                      Text('ESP32 Bed 01', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, FontWeight.w700)),
-                    ]),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(width: 8, height: 8, decoration: const BoxDecoration(color: C.ok, shape: BoxShape.circle)),
-                  const SizedBox(width: 6),
-                  Text('Terhubung', style: ts(12, FontWeight.w700, C.okText)),
-                ]),
+              StreamBuilder<InfusionMonitoring?>(
+                stream: _monitoringStream,
+                builder: (context, snapshot) {
+                  final monitoring = snapshot.data;
+                  final updatedAt = monitoring?.updatedAt;
+                  final now = DateTime.now();
+                  final online = updatedAt != null &&
+                      now.difference(updatedAt).inSeconds <= 15 &&
+                      !updatedAt.isAfter(now);
+                  final unavailable = snapshot.hasError
+                      ? 'Gagal membaca Firebase'
+                      : 'Belum dikirim perangkat';
+                  return Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: C.blueTint,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: C.blue),
+                        ),
+                        child: Row(children: [
+                          const IconChip(
+                            Icons.memory,
+                            Colors.white,
+                            C.blue,
+                            size: 40,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Perangkat',
+                                  style: ts(11.5, FontWeight.w500, C.muted),
+                                ),
+                                Text(
+                                  monitoring?.device ?? 'Belum tersedia',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: ts(15, FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: online ? C.ok : C.alarm,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            online ? 'Terhubung' : 'Offline',
+                            style: ts(
+                              12,
+                              FontWeight.w700,
+                              online ? C.okText : C.alarmText,
+                            ),
+                          ),
+                        ]),
+                      ),
+                      _Section('Sesi infus', [
+                        _Row(
+                          Icons.water_drop_outlined,
+                          C.blueTint,
+                          C.blue,
+                          'Faktor tetes',
+                          monitoring?.dropFactor == null
+                              ? unavailable
+                              : '${monitoring!.dropFactor!.toStringAsFixed(0)} tetes/mL',
+                        ),
+                        const _Row(
+                          Icons.science_outlined,
+                          C.aquaTint,
+                          C.aqua,
+                          'Volume target',
+                          'Belum dikirim perangkat',
+                        ),
+                        _Row(
+                          Icons.monitor_heart_outlined,
+                          C.blueTint,
+                          C.blue,
+                          'Laju tetes terbaca',
+                          monitoring?.dropsPerMinute == null
+                              ? unavailable
+                              : '${monitoring!.dropsPerMinute!.toStringAsFixed(1)} tetes/mnt',
+                        ),
+                      ]),
+                      _Section('Ambang alarm', [
+                        const _Row(
+                          Icons.timer_outlined,
+                          C.alarmTint,
+                          C.alarmText,
+                          'Waktu aliran berhenti',
+                          'Belum diterapkan',
+                        ),
+                        const _Row(
+                          Icons.scale_outlined,
+                          C.warnTint,
+                          C.warnText,
+                          'Selisih dua sensor',
+                          'Indikator grafik: 20 mL',
+                        ),
+                        ValueListenableBuilder<double>(
+                          valueListenable:
+                              EtaBackgroundService.instance.leadTimeMenit,
+                          builder: (context, lead, _) => _Row(
+                            Icons.notifications_none,
+                            C.warnTint,
+                            C.warnText,
+                            'Beri tahu sebelum habis',
+                            '${lead.toStringAsFixed(0)} menit',
+                            onTap: () => _pilihLeadTime(context),
+                          ),
+                        ),
+                      ]),
+                    ],
+                  );
+                },
               ),
-              const _Section('Sesi infus', [
-                _Row(Icons.water_drop_outlined, C.blueTint, C.blue, 'Faktor tetes', '20 tetes/mL'),
-                _Row(Icons.science_outlined, C.aquaTint, C.aqua, 'Volume target', '500 mL'),
-                _Row(Icons.monitor_heart_outlined, C.blueTint, C.blue, 'Laju yang diatur', '30 tetes/mnt'),
+              const _Section('Notifikasi', [
+                _Row(
+                  Icons.send_outlined,
+                  C.blueTint,
+                  C.blue,
+                  'Telegram',
+                  'Status dari event Firebase',
+                ),
+                _Row(
+                  Icons.volume_up_outlined,
+                  C.aquaTint,
+                  C.aqua,
+                  'Buzzer perangkat',
+                  'Belum terhubung',
+                ),
               ]),
-              const _Section('Ambang alarm', [
-                _Row(Icons.timer_outlined, C.alarmTint, C.alarmText, 'Waktu aliran berhenti', '60 detik'),
-                _Row(Icons.scale_outlined, C.warnTint, C.warnText, 'Selisih dua sensor', '10 mL atau 5%'),
-                _Row(Icons.notifications_none, C.warnTint, C.warnText, 'Beri tahu sebelum habis', '10 menit'),
-              ]),
-              _Section('Notifikasi', [
-                _Switch(Icons.send_outlined, C.blueTint, C.blue, 'Telegram', _telegram, (v) => setState(() => _telegram = v)),
-                _Switch(Icons.volume_up_outlined, C.aquaTint, C.aqua, 'Buzzer perangkat', _buzzer, (v) => setState(() => _buzzer = v)),
+              _Section('Pengujian', [
+                _Row(
+                  Icons.science_outlined,
+                  C.aquaTint,
+                  C.aqua,
+                  'Uji model & notifikasi',
+                  'Tanpa alat',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const DemoMlScreen(),
+                    ),
+                  ),
+                ),
               ]),
             ],
           ),
@@ -100,12 +276,20 @@ class _Row extends StatelessWidget {
   final Color color;
   final String label;
   final String value;
+  final VoidCallback? onTap;
 
-  const _Row(this.icon, this.tint, this.color, this.label, this.value);
+  const _Row(
+    this.icon,
+    this.tint,
+    this.color,
+    this.label,
+    this.value, {
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) => InkWell(
-        onTap: () {},
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(children: [
@@ -123,35 +307,9 @@ class _Row extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, size: 18, color: C.muted),
+            if (onTap != null)
+              const Icon(Icons.chevron_right, size: 18, color: C.muted),
           ]),
         ),
-      );
-}
-
-class _Switch extends StatelessWidget {
-  final IconData icon;
-  final Color tint;
-  final Color color;
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _Switch(this.icon, this.tint, this.color, this.label, this.value, this.onChanged);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        child: Row(children: [
-          IconChip(icon, tint, color, size: 30),
-          const SizedBox(width: 12),
-          Expanded(child: Text(label, style: ts(14, FontWeight.w600))),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeTrackColor: C.blue,
-            activeColor: Colors.white,
-          ),
-        ]),
       );
 }

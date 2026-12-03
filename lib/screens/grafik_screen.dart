@@ -79,8 +79,7 @@ class GrafikScreen extends StatelessWidget {
           }
 
           final latest = records.last;
-          final difference =
-              (latest.weightVolumeMl - latest.irVolumeMl).abs();
+          final difference = (latest.weightVolumeMl - latest.irVolumeMl).abs();
 
           final maxValue = records
               .expand((e) => [e.irVolumeMl, e.weightVolumeMl])
@@ -100,8 +99,13 @@ class GrafikScreen extends StatelessWidget {
                 'Perbandingan sensor tetes dan load cell',
                 style: ts(12.5, FontWeight.w500, C.muted),
               ),
+              const SizedBox(height: 4),
+              Text(
+                'Sumber: Firebase RTDB · infusion/history '
+                '(ir_volume_ml, weight_volume_ml)',
+                style: ts(11, FontWeight.w500, C.muted),
+              ),
               const SizedBox(height: 14),
-
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -142,9 +146,7 @@ class GrafikScreen extends StatelessWidget {
                   ],
                 ),
               ),
-
               const SizedBox(height: 14),
-
               Panel(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -210,13 +212,12 @@ class GrafikScreen extends StatelessWidget {
                                 getTitlesWidget: (value, _) {
                                   final index = value.round();
 
-                                  if (index < 0 ||
-                                      index >= records.length) {
+                                  if (index < 0 || index >= records.length) {
                                     return const SizedBox.shrink();
                                   }
 
-                                  final time = records[index].timestamp
-                                      .toLocal();
+                                  final time =
+                                      records[index].timestamp.toLocal();
 
                                   return Padding(
                                     padding: const EdgeInsets.only(top: 6),
@@ -270,9 +271,7 @@ class GrafikScreen extends StatelessWidget {
                   ],
                 ),
               ),
-
               const SizedBox(height: 14),
-
               Panel(
                 padding: const EdgeInsets.all(14),
                 child: Column(

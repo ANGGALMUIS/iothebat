@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 
@@ -12,8 +13,7 @@ class InfusionService {
     databaseURL: AppConfig.firebaseDatabaseUrl,
   );
 
-  DatabaseReference get _monitoringRef =>
-      _database.ref('infusion/monitoring');
+  DatabaseReference get _monitoringRef => _database.ref('infusion/monitoring');
 
   /// Mendengarkan perubahan data monitoring secara real-time.
   Stream<InfusionMonitoring?> monitoringStream() {
@@ -42,6 +42,11 @@ class InfusionService {
     final data = Map<String, dynamic>.from(value);
 
     return InfusionMonitoring.fromMap(data);
+  }
+
+  /// Menyimpan ambang notifikasi agar pemantau FCM memakai nilai yang sama.
+  Future<void> simpanLeadTimeMenit(double menit) async {
+    await _database.ref('infusion/pengaturan/lead_time_menit').set(menit);
   }
 
   /// Membaca histori sensor dari Firebase secara realtime.
@@ -74,7 +79,6 @@ class InfusionService {
       return records;
     });
   }
-
 
   /// Mendengarkan riwayat alarm dan peringatan secara realtime.
   Stream<List<InfusionEvent>> eventsStream({int limit = 100}) {
@@ -111,5 +115,19 @@ class InfusionService {
     });
   }
 
+  /// Menyimpan status penanganan alarm pada Firebase.
+  Future<void> tandaiEventDitangani(String id) async {
+    if (id.isEmpty) {
+      throw ArgumentError.value(id, 'id', 'ID event tidak boleh kosong.');
+    }
 
+    final update = <String, Object?>{
+      'handled': true,
+      'handled_at_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    };
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId != null) update['handled_by'] = userId;
+
+    await _database.ref('infusion/events/$id').update(update);
+  }
 }
