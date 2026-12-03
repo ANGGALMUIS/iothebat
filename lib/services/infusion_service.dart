@@ -15,6 +15,14 @@ class InfusionService {
 
   DatabaseReference get _monitoringRef => _database.ref('infusion/monitoring');
 
+  DatabaseReference get _buzzerCommandRef =>
+      _database.ref('infusion/commands/buzzer_enabled');
+
+  /// Mengirim perintah untuk mengaktifkan atau mematikan buzzer perangkat.
+  Future<void> setBuzzerEnabled(bool enabled) {
+    return _buzzerCommandRef.set(enabled);
+  }
+
   /// Mendengarkan perubahan data monitoring secara real-time.
   Stream<InfusionMonitoring?> monitoringStream() {
     return _monitoringRef.onValue.map((event) {
