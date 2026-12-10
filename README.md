@@ -32,13 +32,22 @@ menjaga hasil ETA untuk skenario demo tetap konsisten.
    model dari asset langsung di Dart.
 3. `EtaBackgroundService` menghitung ETA tiap 30 detik, mencatat log, dan
    menulis ambang notifikasi ke `infusion/pengaturan/lead_time_menit`.
-4. Hasil terbaru dipublikasikan lewat `ValueNotifier`, sehingga layar detail
+4. Jika `infusion/history` kosong atau lebih pendek, `EtaBackgroundService`
+   menyusun history lokal sendiri dari `infusion/monitoring` tiap 2 detik
+   (`ir_volume_ml = drop_count / drop_factor`, `weight_volume_ml` dari
+   `weight` dikurangi tara model). Riwayat lokal ini hanya ada di memori
+   aplikasi dan mulai dihitung ulang saat aplikasi dibuka.
+5. Hasil terbaru dipublikasikan lewat `ValueNotifier`, sehingga layar detail
    ikut diperbarui tanpa permintaan jaringan tambahan.
 
 Bila data belum cukup (minimal sekitar 90 detik history) atau aliran berhenti,
 status `belum_cukup_data` / `aliran_berhenti` ditampilkan tanpa angka rekaan.
 Data sensor, akun, dan event dibaca dari Firebase. Model ETA dan asset model
 berjalan lokal; ambang ETA disimpan di preferensi lokal dan disalin ke Firebase.
+
+Agar ETA muncul tanpa menunggu aplikasi terbuka, perangkat tetap disarankan
+menulis `infusion/history` tiap 2 detik dengan skema di atas; history Firebase
+lebih diutamakan daripada riwayat lokal.
 
 ### Makna data sensor
 

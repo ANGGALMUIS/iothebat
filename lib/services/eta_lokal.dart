@@ -24,6 +24,13 @@ class EtaLokalService {
   final AssetBundle _bundle;
   EtaModel? _model;
 
+  /// Tara kantong kosong dari model (gram).
+  ///
+  /// Dipakai `EtaBackgroundService` saat menyusun history lokal dari
+  /// `infusion/monitoring` ketika perangkat belum menulis `infusion/history`.
+  Future<double> get massaKosongG async =>
+      (await _muatModel()).konstanta.massaKosongG;
+
   Future<EtaPrediksi> prediksi({
     required List<InfusionHistory> history,
     required double faktorTetes,
