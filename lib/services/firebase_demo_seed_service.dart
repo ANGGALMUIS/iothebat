@@ -43,6 +43,9 @@ class FirebaseDemoSeedService {
         'timestamp_ms': pembacaan.timestampMs + pergeseranWaktuMs,
         'ir_volume_ml': pembacaan.irVolumeMl,
         'weight_volume_ml': pembacaan.weightVolumeMl,
+        'weight': pembacaan.massaG,
+        'drop_count': pembacaan.dropCount,
+        'drop_factor': DemoEta.faktorTetes,
       };
     }
 
@@ -80,7 +83,7 @@ class FirebaseDemoSeedService {
         'title': '${status.label} (uji aplikasi)',
         'detail': 'Kejadian simulasi dari aplikasi DripOMeter.',
         'timestamp_ms': waktuDummyMs,
-        'telegram_sent': false,
+        'fcm_sent': false,
         'handled': false,
         'source': 'app_emulator_test',
       };

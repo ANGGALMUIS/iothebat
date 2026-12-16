@@ -10,14 +10,19 @@ class LevelStyle {
   final IconData icon;
   final String label;
 
-  const LevelStyle(this.solid, this.tint, this.text, this.onSolid, this.icon, this.label);
+  const LevelStyle(
+      this.solid, this.tint, this.text, this.onSolid, this.icon, this.label);
 }
 
 LevelStyle styleOf(Level l) => switch (l) {
-      Level.alarm => const LevelStyle(C.alarm, C.alarmTint, C.alarmText, Colors.white, Icons.report_outlined, 'Alarm'),
-      Level.warn => const LevelStyle(C.warn, C.warnTint, C.warnText, Color(0xFF3A2000), Icons.warning_amber_rounded, 'Peringatan'),
-      Level.ok => const LevelStyle(C.ok, C.okTint, C.okText, Colors.white, Icons.check_circle_outline, 'Normal'),
-      Level.info => const LevelStyle(C.blue, C.blueTint, C.blueText, Colors.white, Icons.info_outline, 'Info'),
+      Level.alarm => const LevelStyle(C.alarm, C.alarmTint, C.alarmText,
+          Colors.white, Icons.report_outlined, 'Bahaya'),
+      Level.warn => const LevelStyle(C.warn, C.warnTint, C.warnText,
+          Color(0xFF3A2A00), Icons.warning_amber_rounded, 'Peringatan'),
+      Level.ok => const LevelStyle(C.ok, C.okTint, C.okText, Colors.white,
+          Icons.check_circle_outline, 'Normal'),
+      Level.info => const LevelStyle(C.info, C.infoTint, C.infoText,
+          Colors.white, Icons.info_outline, 'Info'),
     };
 
 class PageTitle extends StatelessWidget {
@@ -31,7 +36,8 @@ class PageTitle extends StatelessWidget {
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: ts(20, FontWeight.w700)),
             if (subtitle != null) ...[
               const SizedBox(height: 2),
@@ -42,7 +48,9 @@ class PageTitle extends StatelessWidget {
       );
 }
 
-PreferredSizeWidget detailBar(BuildContext context, String title, {Widget? action}) => AppBar(
+PreferredSizeWidget detailBar(BuildContext context, String title,
+        {Widget? action}) =>
+    AppBar(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -56,7 +64,10 @@ PreferredSizeWidget detailBar(BuildContext context, String title, {Widget? actio
       ),
       title: Text(title, style: ts(16, FontWeight.w600)),
       actions: [
-        if (action != null) Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: action)),
+        if (action != null)
+          Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(child: action)),
       ],
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(1),
@@ -93,7 +104,8 @@ class Panel extends StatelessWidget {
         borderRadius: r,
         child: Ink(
           padding: padding,
-          decoration: BoxDecoration(borderRadius: r, border: Border.all(color: border)),
+          decoration:
+              BoxDecoration(borderRadius: r, border: Border.all(color: border)),
           child: child,
         ),
       ),
@@ -119,20 +131,24 @@ class PillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(height / 2));
-    final label = Text(text, style: ts(14, FontWeight.w600, outlined ? color : Colors.white));
+    final shape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(height / 2));
+    final label = Text(text,
+        style: ts(14, FontWeight.w600, outlined ? color : Colors.white));
     return SizedBox(
       width: double.infinity,
       height: height,
       child: outlined
           ? OutlinedButton(
               onPressed: onTap,
-              style: OutlinedButton.styleFrom(side: BorderSide(color: color, width: 1.2), shape: shape),
+              style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: color, width: 1.2), shape: shape),
               child: label,
             )
           : FilledButton(
               onPressed: onTap,
-              style: FilledButton.styleFrom(backgroundColor: color, shape: shape),
+              style:
+                  FilledButton.styleFrom(backgroundColor: color, shape: shape),
               child: label,
             ),
     );
@@ -149,11 +165,14 @@ class LevelChip extends StatelessWidget {
     final s = styleOf(level);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(99)),
+      decoration: BoxDecoration(
+        color: s.solid,
+        borderRadius: BorderRadius.circular(99),
+      ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(s.icon, size: 12, color: s.text),
+        Icon(s.icon, size: 12, color: s.onSolid),
         const SizedBox(width: 4),
-        Text(s.label, style: ts(11, FontWeight.w700, s.text)),
+        Text(s.label, style: ts(11, FontWeight.w700, s.onSolid)),
       ]),
     );
   }
@@ -171,7 +190,8 @@ class IconChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(size / 3)),
+        decoration: BoxDecoration(
+            color: tint, borderRadius: BorderRadius.circular(size / 3)),
         child: Icon(icon, size: size * 0.52, color: color),
       );
 }
@@ -209,12 +229,16 @@ class NavBar extends StatelessWidget {
                           color: i == index ? C.blueTint : Colors.transparent,
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: Icon(_icons[i], size: 20, color: i == index ? C.blue : C.muted),
+                        child: Icon(_icons[i],
+                            size: 20, color: i == index ? C.blue : C.muted),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         _labels[i],
-                        style: ts(11, i == index ? FontWeight.w700 : FontWeight.w500, i == index ? C.blue : C.muted),
+                        style: ts(
+                            11,
+                            i == index ? FontWeight.w700 : FontWeight.w500,
+                            i == index ? C.blue : C.muted),
                       ),
                     ]),
                   ),

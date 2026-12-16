@@ -6,7 +6,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config/app_config.dart';
-import '../models/eta_prediksi.dart';
 import '../models/infusion_history.dart';
 import 'eta_background_service.dart';
 import 'eta_lokal.dart';
@@ -62,7 +61,7 @@ class FirebaseRealtimeDemoService {
   static const _factor = 20.0;
   static const _startingVolumeMl = 100.0;
   static const _startingDropsPerMinute = 80.0;
-  static const _tareMassG = 20.0;
+  static const _tareMassG = 100.0;
   static const _historyLimit = 200;
 
   final EtaLokalService _etaService = EtaLokalService();
@@ -145,6 +144,8 @@ class FirebaseRealtimeDemoService {
       timestampMs: timestamp,
       irVolumeMl: 0,
       weightVolumeMl: _startingVolumeMl,
+      massaG: _tareMassG + _startingVolumeMl,
+      dropCount: 0,
     );
     _history = [initialReading];
     _historyKeys = [key];
@@ -195,6 +196,8 @@ class FirebaseRealtimeDemoService {
         timestampMs: timestamp,
         irVolumeMl: infusedMl,
         weightVolumeMl: math.max(0.0, remainingMl + weightNoise).toDouble(),
+        massaG: _tareMassG + remainingMl + weightNoise,
+        dropCount: dropCount,
       );
 
       _history.add(reading);
@@ -210,6 +213,7 @@ class FirebaseRealtimeDemoService {
         tsMulai: (timestamp - dropCount / dropsPerMinute * 60000.0) / 1000.0,
         dropCount: dropCount,
         massaG: massG,
+        lajuTetesPerMenit: dropsPerMinute,
       );
       final physicalEta =
           remainingMl / math.max(dropsPerMinute / _factor, 0.01);
@@ -248,7 +252,7 @@ class FirebaseRealtimeDemoService {
               ? 'ETA model ${prediction.etaMenit?.toStringAsFixed(1) ?? 'belum tersedia'} menit; sisa sekitar ${remainingMl.toStringAsFixed(1)} mL.'
               : 'Kantong simulasi hampir kosong; sisa sekitar ${remainingMl.toStringAsFixed(1)} mL.',
           'timestamp_ms': timestamp,
-          'telegram_sent': false,
+          'fcm_sent': false,
           'handled': false,
           'source': 'app_realtime_emulator',
         };
@@ -311,6 +315,10 @@ class FirebaseRealtimeDemoService {
         'timestamp_ms': reading.timestampMs,
         'ir_volume_ml': reading.irVolumeMl,
         'weight_volume_ml': reading.weightVolumeMl,
+        'weight': reading.massaG ?? (_tareMassG + reading.weightVolumeMl),
+        'drop_count':
+            reading.dropCount ?? (reading.irVolumeMl * _factor).round(),
+        'drop_factor': _factor,
       };
 
   Map<String, Object?> _monitoringMap({

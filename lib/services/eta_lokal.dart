@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
@@ -13,7 +14,8 @@ import '../models/infusion_history.dart';
 /// `assets/model/model_eta.json` oleh `eta_infus/latih.py`.
 ///
 /// Alur:
-/// 1. History Firebase (IR + load cell) dirapikan dan di-resample ke 2 detik.
+/// 1. History Firebase (tetes LDR + load cell) dirapikan dan di-resample ke
+///    2 detik.
 /// 2. Enam fitur dihitung dari data sampai baris terakhir.
 /// 3. Model memprediksi koreksi; ETA = baseline fisik + koreksi.
 class EtaLokalService {
@@ -37,6 +39,7 @@ class EtaLokalService {
     double? tsMulai,
     int? dropCount,
     double? massaG,
+    double? lajuTetesPerMenit,
   }) async {
     if (faktorTetes <= 0) {
       return const EtaPrediksi(status: StatusEta.belumCukupData);
@@ -50,19 +53,35 @@ class EtaLokalService {
       dropCount: dropCount,
       massaG: massaG,
     );
-    if (pembacaan.isEmpty) {
-      return const EtaPrediksi(status: StatusEta.belumCukupData);
+
+    if (pembacaan.length >= model.konstanta.minBaris) {
+      final mulai = tsMulai ?? pembacaan.first.ts;
+      return _prediksi(model, pembacaan, faktorTetes, mulai);
     }
 
-    final mulai = tsMulai ?? pembacaan.first.ts;
-    return _prediksi(model, pembacaan, faktorTetes, mulai);
+    // History belum mencapai 90 detik (min_baris). Sebelum model siap,
+    // tampilkan estimasi fisik dari volume sisa dan laju saat ini supaya
+    // pengguna tidak harus menunggu tanpa angka.
+    final awal = _prediksiFisikAwal(
+      model.konstanta,
+      history,
+      faktorTetes,
+      massaG: massaG,
+      lajuTetesPerMenit: lajuTetesPerMenit,
+    );
+    if (awal != null) return awal;
+
+    return const EtaPrediksi(status: StatusEta.belumCukupData);
   }
 
   Future<EtaModel> _muatModel() async {
     final tersimpan = _model;
     if (tersimpan != null) return tersimpan;
 
-    final mentah = await _bundle.loadString(_assetModel);
+    // Baca byte lalu decode langsung. `loadString` mendelegasikan file > 50 KB
+    // ke isolate (`compute`), yang membuat widget test macet di pumpAndSettle.
+    final data = await _bundle.load(_assetModel);
+    final mentah = utf8.decode(Uint8List.sublistView(data));
     final decoded = jsonDecode(mentah);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Model ETA bukan objek JSON.');
@@ -155,11 +174,17 @@ class LinearEta {
         intercept: (json['intercept'] as num).toDouble(),
       );
 
+  /// Batas z-score agar model linear tidak mengekstrapolasi liar ketika
+  /// fitur di luar rentang data latih (mis. lonjakan laju saat mulai aliran),
+  /// yang sebelumnya membuat koreksi puluhan menit dan memicu fallback.
+  static const _batasZ = 4.0;
+
   double prediksi(List<double> x) {
     var hasil = intercept;
     for (var i = 0; i < coef.length; i++) {
       final skala = scale[i] == 0 ? 1.0 : scale[i];
-      hasil += coef[i] * ((x[i] - mean[i]) / skala);
+      final z = ((x[i] - mean[i]) / skala).clamp(-_batasZ, _batasZ);
+      hasil += coef[i] * z;
     }
     return hasil;
   }
@@ -341,6 +366,45 @@ double _bulatkan(double nilai, int digit) {
   return (nilai * skala).round() / skala;
 }
 
+/// Volume terinfus dari hitungan tetes sensor LDR.
+double _volumeInfus(InfusionHistory h, double faktorTetes) {
+  if (h.irVolumeMl > 0) return h.irVolumeMl;
+  final tetes = h.dropCount;
+  if (tetes != null && tetes > 0) return tetes / faktorTetes;
+  return 0.0;
+}
+
+/// Volume tersisa dari massa load cell; memakai kolom volume bila sudah ada.
+double _volumeSisa(InfusionHistory h, EtaKonstanta k) {
+  if (h.weightVolumeMl > 0) return h.weightVolumeMl;
+  final massa = h.massaG;
+  if (massa != null && massa.isFinite) {
+    return math.max((massa - k.massaKosongG) / k.kerapatanGml, 0.0);
+  }
+  return 0.0;
+}
+
+double _medianDari(List<double> nilai) {
+  if (nilai.isEmpty) return 0.0;
+  final urut = List<double>.of(nilai)..sort();
+  final tengah = urut.length ~/ 2;
+  if (urut.length.isOdd) return urut[tengah];
+  return (urut[tengah - 1] + urut[tengah]) / 2;
+}
+
+/// Saring lonjakan singkat pembacaan load cell tanpa mengubah tren.
+List<double> _medianFilter(List<double> nilai, int jendela) {
+  if (nilai.length < 3 || jendela < 3) return nilai;
+  final setengah = jendela ~/ 2;
+  final hasil = List<double>.filled(nilai.length, 0.0);
+  for (var i = 0; i < nilai.length; i++) {
+    final awal = math.max(0, i - setengah);
+    final akhir = math.min(nilai.length, i + setengah + 1);
+    hasil[i] = _medianDari(nilai.sublist(awal, akhir));
+  }
+  return hasil;
+}
+
 /// Port `penyesuai.py::sesuaikan_history`.
 List<_Pembacaan> _sesuaikanHistory(
   List<InfusionHistory> history,
@@ -358,8 +422,8 @@ List<_Pembacaan> _sesuaikanHistory(
     if (!ts.isFinite) continue;
     unik[ts] = _Input(
       ts,
-      math.max(h.irVolumeMl, 0.0),
-      math.max(h.weightVolumeMl, 0.0),
+      math.max(_volumeInfus(h, faktorTetes), 0.0),
+      math.max(_volumeSisa(h, k), 0.0),
     );
   }
   if (unik.length < 2) return const [];
@@ -367,7 +431,12 @@ List<_Pembacaan> _sesuaikanHistory(
   final data = unik.values.toList()..sort((a, b) => a.ts.compareTo(b.ts));
   final ts = data.map((e) => e.ts).toList(growable: false);
   final ir = data.map((e) => e.ir).toList(growable: false);
-  final wv = data.map((e) => e.wv).toList(growable: false);
+  // Lonjakan load cell (mis. berat turun drastis sesaat) dapat membuat sisa
+  // volume terbaca nol. Median filter meredam spike sebelum arah/tren dibaca.
+  final wv = _medianFilter(
+    data.map((e) => e.wv).toList(growable: false),
+    k.jendelaMassa,
+  );
 
   // Jumlah tetes kumulatif, dijangkarkan ke drop_count terkini bila ada.
   final arahIr = _arah(ir, k.ambangArah);
@@ -460,7 +529,12 @@ List<_Pembacaan> _sesuaikanHistory(
 }
 
 int _arah(List<double> nilai, double ambang) {
-  final selisih = nilai.last - nilai.first;
+  if (nilai.length < 2) return 0;
+  // Bandingkan median awal dan akhir agar spike di ujung tidak membalik arah.
+  final segmen = math.max(1, nilai.length ~/ 5);
+  final awal = _medianDari(nilai.sublist(0, segmen));
+  final akhir = _medianDari(nilai.sublist(nilai.length - segmen));
+  final selisih = akhir - awal;
   if (selisih > ambang) return 1;
   if (selisih < -ambang) return -1;
   return 0;
@@ -550,6 +624,80 @@ _Fitur? _hitungFitur(
   );
 }
 
+/// Estimasi fisik awal saat riwayat belum cukup untuk model ML.
+///
+/// Membutuhkan perkiraan volume tersisa (dari massa monitoring atau sampel
+/// weight terakhir) dan laju aliran (dari monitoring atau selisih sampel).
+EtaPrediksi? _prediksiFisikAwal(
+  EtaKonstanta k,
+  List<InfusionHistory> history,
+  double faktorTetes, {
+  double? massaG,
+  double? lajuTetesPerMenit,
+}) {
+  double? volumeSisa;
+  if (massaG != null && massaG.isFinite && massaG >= 0) {
+    volumeSisa = math.max(
+      (massaG - k.massaKosongG) / k.kerapatanGml,
+      0.0,
+    );
+  } else if (history.isNotEmpty) {
+    final terakhir = history.last;
+    if (terakhir.massaG != null || terakhir.weightVolumeMl > 0) {
+      volumeSisa = _volumeSisa(terakhir, k);
+    }
+  }
+  if (volumeSisa == null) return null;
+
+  double? lajuMl;
+  if (lajuTetesPerMenit != null && lajuTetesPerMenit.isFinite) {
+    if (lajuTetesPerMenit < k.lajuMinTetesPerMenit) {
+      return const EtaPrediksi(status: StatusEta.aliranBerhenti);
+    }
+    lajuMl = lajuTetesPerMenit / faktorTetes;
+  } else if (history.length >= 2) {
+    final urut = List<InfusionHistory>.of(history)
+      ..sort((a, b) => a.timestampMs.compareTo(b.timestampMs));
+    final waktuAkhir = urut.last.timestampMs;
+    final jendelaMs = (k.jendelaLajuDetik * 1000).round();
+    final awal = urut.firstWhere(
+      (h) => waktuAkhir - h.timestampMs <= jendelaMs,
+      orElse: () => urut.first,
+    );
+    final dtMenit = (waktuAkhir - awal.timestampMs) / 60000.0;
+    if (dtMenit > 0) {
+      final naikIr = (_volumeInfus(urut.last, faktorTetes) -
+              _volumeInfus(awal, faktorTetes)) /
+          dtMenit;
+      final turunWv =
+          (_volumeSisa(awal, k) - _volumeSisa(urut.last, k)) / dtMenit;
+      if (naikIr > 0 && naikIr.isFinite) {
+        lajuMl = naikIr;
+      } else if (turunWv > 0 && turunWv.isFinite) {
+        lajuMl = turunWv;
+      }
+    }
+  }
+  if (lajuMl == null || !lajuMl.isFinite || lajuMl <= 0) return null;
+
+  final lajuEfektif = math.max(lajuMl, k.lajuMlMinPerMenit);
+  final baseline = math.min(
+    volumeSisa / lajuEfektif,
+    k.baselineMaksMenit,
+  );
+  if (!baseline.isFinite) return null;
+
+  final dibulatkan = _bulatkan(math.max(baseline, 0.0), 1);
+  final etaTampil = baseline > 0 && dibulatkan <= 0 ? 0.1 : dibulatkan;
+
+  return EtaPrediksi(
+    status: StatusEta.ok,
+    etaMenit: etaTampil,
+    etaBaselineMenit: _bulatkan(baseline, 1),
+    sumber: 'awal',
+  );
+}
+
 EtaPrediksi _prediksi(
   EtaModel model,
   List<_Pembacaan> data,
@@ -572,17 +720,31 @@ EtaPrediksi _prediksi(
   final baseline = fitur.baseline;
   var eta = baseline + model.prediksi(fitur.nilai);
   var sumber = 'model';
-  if (!eta.isFinite ||
-      eta >
-          model.konstanta.fallbackFaktor * baseline +
-              model.konstanta.fallbackOffsetMenit) {
+
+  // Koreksi model tidak boleh membuat ETA negatif/nol saat masih ada sisa
+  // cairan, atau melompat terlalu jauh dari baseline fisik. Model dari
+  // dataset asli dapat menghasilkan koreksi negatif besar; dalam kondisi itu
+  // estimasi fisik lebih aman daripada menampilkan "0 menit".
+  final batasAtas = model.konstanta.fallbackFaktor * baseline +
+      model.konstanta.fallbackOffsetMenit;
+  final batasBawah = baseline / model.konstanta.fallbackFaktor -
+      model.konstanta.fallbackOffsetMenit;
+  final tidakMasukAkal = !eta.isFinite ||
+      eta > batasAtas ||
+      (baseline > 0 && eta <= 0) ||
+      (batasBawah > 0 && eta < batasBawah);
+  if (tidakMasukAkal) {
     eta = baseline;
     sumber = 'baseline';
   }
 
+  final dibulatkan = _bulatkan(math.max(eta, 0.0), 1);
+  // Jangan tampilkan "0 menit" untuk sisa waktu positif yang terbulatkan.
+  final etaTampil = eta > 0 && dibulatkan <= 0 ? 0.1 : dibulatkan;
+
   return EtaPrediksi(
     status: StatusEta.ok,
-    etaMenit: _bulatkan(math.max(eta, 0.0), 1),
+    etaMenit: etaTampil,
     etaBaselineMenit: _bulatkan(baseline, 1),
     sumber: sumber,
   );

@@ -4,6 +4,12 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../data.dart';
+import '../models/eta_prediksi.dart';
+import '../models/infusion_monitoring.dart';
+import 'eta_background_service.dart';
+import 'infusion_service.dart';
+
 /// Notifikasi push Firebase Cloud Messaging (FCM) + tampilan lokal.
 ///
 /// Pembagian tugas:
@@ -21,7 +27,7 @@ class NotifikasiService {
 
   static final NotifikasiService instance = NotifikasiService._();
 
-  /// Topik FCM yang dipakai pemantau (`eta_infus/notifikasi_fcm.py`).
+  /// Topik FCM yang dipakai pengirim FCM tepercaya (Cloud Function/server).
   static const topikFcm = 'eta_infus_alerts';
 
   static const _channelId = 'eta_infus';
@@ -31,9 +37,18 @@ class NotifikasiService {
   static const _idEta = 1001;
   static const _idTes = 1000;
   static const _idUjiStatus = 1002;
+  static const _idWarning = 1003;
+  static const _idAlarm = 1004;
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+
+  StreamSubscription<InfusionMonitoring?>? _langgananMonitoring;
+  Level? _levelMonitoringTerakhir;
+  bool _sambungUlangDijadwalkan = false;
+  bool _pendengarEtaTerpasang = false;
+  bool _notifEtaAktif = false;
+  bool _notifAliranBerhenti = false;
 
   /// Token FCM perangkat, ditampilkan di halaman uji untuk keperluan tes.
   final ValueNotifier<String?> fcmToken = ValueNotifier<String?>(null);
@@ -182,6 +197,121 @@ class NotifikasiService {
 
     _izinDiberikan = hasilAndroid ?? hasilIos ?? hasilFcm;
     return _izinDiberikan!;
+  }
+
+  /// Mulai memantau Firebase agar status Peringatan/Bahaya langsung
+  /// memunculkan notifikasi tanpa harus menekan tombol uji.
+  ///
+  /// Status warning memunculkan notifikasi kuning "Peringatan infus";
+  /// status alarm/bahaya/stopped memunculkan notifikasi merah "Bahaya".
+  /// [service] dapat diganti untuk pengujian.
+  void mulaiPemantauan({InfusionService? service}) {
+    if (_langgananMonitoring != null) return;
+    unawaited(init());
+
+    if (!_pendengarEtaTerpasang) {
+      _pendengarEtaTerpasang = true;
+      EtaBackgroundService.instance.prediksi.addListener(_cekPrediksiEta);
+    }
+
+    final sumber = service ?? InfusionService();
+    _langgananMonitoring = sumber.monitoringStream().listen(
+      _tanganiMonitoring,
+      onError: (Object e, StackTrace st) {
+        debugPrint('Pemantauan status Firebase gagal: $e');
+        _langgananMonitoring = null;
+        _jadwalkanSambungUlang(service);
+      },
+      cancelOnError: true,
+    );
+  }
+
+  void _jadwalkanSambungUlang(InfusionService? service) {
+    if (_sambungUlangDijadwalkan) return;
+    _sambungUlangDijadwalkan = true;
+    Future<void>.delayed(const Duration(seconds: 10), () {
+      _sambungUlangDijadwalkan = false;
+      if (_langgananMonitoring == null) {
+        mulaiPemantauan(service: service);
+      }
+    });
+  }
+
+  void _tanganiMonitoring(InfusionMonitoring? data) {
+    if (data == null) return;
+
+    final level = levelMonitoring(
+      status: data.status,
+      online: true,
+      lengkap: true,
+    );
+    final sebelumnya = _levelMonitoringTerakhir;
+    _levelMonitoringTerakhir = level;
+
+    if (level == Level.warn) {
+      if (sebelumnya == Level.warn) return;
+      unawaited(_tampilkanStatus(Level.warn));
+    } else if (level == Level.alarm) {
+      if (sebelumnya == Level.alarm) return;
+      unawaited(_tampilkanStatus(Level.alarm));
+    }
+  }
+
+  Future<void> _tampilkanStatus(Level level) async {
+    final alarm = level == Level.alarm;
+    final ringkasan = _ringkasanEta();
+    await _tampilkan(
+      alarm ? 'Bahaya! Alarm infus' : 'Peringatan infus',
+      alarm
+          ? 'Status perangkat Bahaya. Periksa infus sekarang.$ringkasan'
+          : 'Status perangkat Peringatan. Periksa kondisi infus.$ringkasan',
+      id: alarm ? _idAlarm : _idWarning,
+    );
+  }
+
+  String _ringkasanEta() {
+    final eta = EtaBackgroundService.instance.prediksi.value;
+    if (eta == null) return '';
+    if (eta.berhasil) return ' Perkiraan sisa ${eta.teksEta}.';
+    if (eta.status == StatusEta.aliranBerhenti) {
+      return ' Aliran infus berhenti.';
+    }
+    return '';
+  }
+
+  void _cekPrediksiEta() {
+    final hasil = EtaBackgroundService.instance.prediksi.value;
+    if (hasil == null) return;
+
+    if (hasil.status == StatusEta.aliranBerhenti) {
+      if (!_notifAliranBerhenti && _levelMonitoringTerakhir != Level.alarm) {
+        _notifAliranBerhenti = true;
+        unawaited(_tampilkan(
+          'Bahaya! Aliran infus berhenti',
+          'Tidak ada tetesan terdeteksi. Periksa infus sekarang.',
+          id: _idAlarm,
+        ));
+      }
+      return;
+    }
+    _notifAliranBerhenti = false;
+
+    final eta = hasil.etaMenit;
+    if (!hasil.berhasil || eta == null) return;
+    final lead = EtaBackgroundService.instance.leadTimeMenit.value;
+    if (eta > lead) {
+      _notifEtaAktif = false;
+      return;
+    }
+    if (_notifEtaAktif) return;
+    _notifEtaAktif = true;
+
+    // Status perangkat sudah memunculkan notifikasi sendiri.
+    if (_levelMonitoringTerakhir == Level.warn ||
+        _levelMonitoringTerakhir == Level.alarm) {
+      return;
+    }
+    unawaited(tampilkanEtaRendah(eta));
   }
 
   Future<bool> aktif() async {

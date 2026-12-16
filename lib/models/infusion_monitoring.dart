@@ -1,3 +1,51 @@
+double? _keDouble(dynamic nilai) {
+  if (nilai is num) return nilai.toDouble();
+  if (nilai is String) return double.tryParse(nilai.trim());
+  return null;
+}
+
+int? _keInt(dynamic nilai) {
+  if (nilai is num) return nilai.toInt();
+  if (nilai is String) {
+    final teks = nilai.trim();
+    return int.tryParse(teks) ?? double.tryParse(teks)?.toInt();
+  }
+  return null;
+}
+
+bool? _keBool(dynamic nilai) {
+  if (nilai is bool) return nilai;
+  if (nilai is num) return nilai != 0;
+  if (nilai is String) {
+    final teks = nilai.trim().toLowerCase();
+    if (teks == 'true' || teks == '1' || teks == 'on' || teks == 'aktif') {
+      return true;
+    }
+    if (teks == 'false' || teks == '0' || teks == 'off' || teks == 'mati') {
+      return false;
+    }
+  }
+  return null;
+}
+
+dynamic _pilih(Map<String, dynamic> map, List<String> kunci) {
+  for (final kunci in kunci) {
+    final nilai = map[kunci];
+    if (nilai != null) return nilai;
+  }
+  return null;
+}
+
+int? _keTimestampMs(dynamic nilai) {
+  var angka = _keInt(nilai);
+  if (angka == null) return null;
+  // Terima epoch detik dari perangkat lama, simpan sebagai milidetik.
+  if (angka > 1000000000 && angka < 1000000000000) {
+    angka *= 1000;
+  }
+  return angka;
+}
+
 class InfusionMonitoring {
   final double? weight;
   final int? dropCount;
@@ -23,17 +71,28 @@ class InfusionMonitoring {
 
   factory InfusionMonitoring.fromMap(Map<String, dynamic> map) {
     return InfusionMonitoring(
-      weight: (map['weight'] as num?)?.toDouble(),
-      dropCount: (map['drop_count'] as num?)?.toInt(),
-      dropsPerMinute: (map['drops_per_minute'] as num?)?.toDouble(),
-      flowRate: (map['flow_rate'] as num?)?.toDouble(),
-      dropFactor: (map['drop_factor'] as num?)?.toDouble(),
-      status: map['status']?.toString() ?? 'unknown',
-      device: map['device']?.toString() ?? 'unknown',
-      buzzerActive: map['buzzer_active'] is bool
-          ? map['buzzer_active'] as bool
-          : null,
-      updatedAtMs: (map['updated_at_ms'] as num?)?.toInt(),
+      weight: _keDouble(
+          _pilih(map, const ['weight', 'weight_g', 'berat', 'massa_g'])),
+      dropCount: _keInt(
+          _pilih(map, const ['drop_count', 'dropCount', 'jumlah_tetes'])),
+      dropsPerMinute: _keDouble(_pilih(
+          map, const ['drops_per_minute', 'dropsPerMinute', 'laju_tetes'])),
+      flowRate: _keDouble(
+          _pilih(map, const ['flow_rate', 'flowRate', 'laju_ml_menit'])),
+      dropFactor: _keDouble(
+          _pilih(map, const ['drop_factor', 'dropFactor', 'faktor_tetes'])),
+      status: _pilih(map, const ['status'])?.toString() ?? 'unknown',
+      device:
+          _pilih(map, const ['device', 'perangkat'])?.toString() ?? 'unknown',
+      buzzerActive: _keBool(
+          _pilih(map, const ['buzzer_active', 'buzzerActive', 'buzzer'])),
+      updatedAtMs: _keTimestampMs(_pilih(map, const [
+        'updated_at_ms',
+        'updatedAtMs',
+        'timestamp_ms',
+        'timestamp',
+        'updated_at',
+      ])),
     );
   }
 

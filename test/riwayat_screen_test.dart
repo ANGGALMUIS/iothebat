@@ -35,6 +35,29 @@ void main() {
     expect(find.textContaining('Sudah ditangani ·'), findsOneWidget);
     expect(service.lastHandledId, 'alarm-1');
   });
+
+  test('menampilkan status notifikasi Firebase dari flag event', () {
+    final event = InfusionEvent.fromMap('alarm-2', {
+      'type': 'alarm',
+      'title': 'Alarm uji',
+      'detail': 'Simulasi alarm',
+      'timestamp_ms': DateTime.now().millisecondsSinceEpoch,
+      'fcm_sent': true,
+    });
+
+    expect(event.notifikasiTerkirim, isTrue);
+  });
+
+  test('tidak menganggap event tanpa flag FCM sebagai terkirim', () {
+    final event = InfusionEvent.fromMap('alarm-3', {
+      'type': 'alarm',
+      'title': 'Alarm uji',
+      'detail': 'Simulasi alarm',
+      'timestamp_ms': DateTime.now().millisecondsSinceEpoch,
+    });
+
+    expect(event.notifikasiTerkirim, isFalse);
+  });
 }
 
 class _MemoryInfusionService extends InfusionService {
@@ -64,7 +87,7 @@ class _MemoryInfusionService extends InfusionService {
                   title: event.title,
                   detail: event.detail,
                   timestampMs: event.timestampMs,
-                  telegramSent: event.telegramSent,
+                  notifikasiTerkirim: event.notifikasiTerkirim,
                   handled: true,
                   handledAtMs: handledAtMs,
                   handledBy: event.handledBy,

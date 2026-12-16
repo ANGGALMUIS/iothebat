@@ -4,7 +4,9 @@ class InfusionEvent {
   final String title;
   final String detail;
   final int timestampMs;
-  final bool telegramSent;
+
+  /// Status pengiriman notifikasi Firebase (FCM) untuk event ini.
+  final bool notifikasiTerkirim;
   final bool handled;
   final int? handledAtMs;
   final String? handledBy;
@@ -15,7 +17,7 @@ class InfusionEvent {
     required this.title,
     required this.detail,
     required this.timestampMs,
-    required this.telegramSent,
+    required this.notifikasiTerkirim,
     this.handled = false,
     this.handledAtMs,
     this.handledBy,
@@ -25,15 +27,33 @@ class InfusionEvent {
     String id,
     Map<String, dynamic> map,
   ) {
+    bool ya(dynamic nilai) =>
+        nilai == true ||
+        nilai == 1 ||
+        nilai?.toString().toLowerCase() == 'true';
+
+    int? angka(dynamic nilai) {
+      if (nilai is num) return nilai.toInt();
+      if (nilai is String) {
+        final teks = nilai.trim();
+        return int.tryParse(teks) ?? double.tryParse(teks)?.toInt();
+      }
+      return null;
+    }
+
     return InfusionEvent(
       id: id,
       type: map['type']?.toString() ?? 'info',
       title: map['title']?.toString() ?? 'Kejadian',
       detail: map['detail']?.toString() ?? '',
-      timestampMs: (map['timestamp_ms'] as num?)?.toInt() ?? 0,
-      telegramSent: map['telegram_sent'] == true,
-      handled: map['handled'] == true,
-      handledAtMs: (map['handled_at_ms'] as num?)?.toInt(),
+      timestampMs: angka(map['timestamp_ms']) ?? 0,
+      notifikasiTerkirim: ya(map['fcm_sent']) ||
+          ya(map['fcmSent']) ||
+          ya(map['notif_terkirim']) ||
+          ya(map['notifikasi_terkirim']) ||
+          ya(map['notification_sent']),
+      handled: ya(map['handled']),
+      handledAtMs: angka(map['handled_at_ms']),
       handledBy: map['handled_by']?.toString(),
     );
   }

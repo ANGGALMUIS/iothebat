@@ -22,16 +22,25 @@ class C {
   static const alarm = Color(0xFFC62828);
   static const alarmTint = Color(0xFFFDECEC);
   static const alarmText = Color(0xFF8E1B1B);
-  static const warn = Color(0xFFF59E0B);
-  static const warnTint = Color(0xFFFFF3D6);
-  static const warnText = Color(0xFF7A4300);
+  static const warn = Color(0xFFF2B705);
+  static const warnTint = Color(0xFFFFF6D6);
+  static const warnText = Color(0xFF6B4A00);
   static const ok = Color(0xFF2BB673);
   static const okTint = Color(0xFFDDF6EC);
   static const okText = Color(0xFF0A6446);
+  static const info = Color(0xFF546E7A);
+  static const infoTint = Color(0xFFEDF1F3);
+  static const infoText = Color(0xFF37474F);
 }
 
-TextStyle ts(double size, FontWeight weight, [Color color = C.ink, double? height, double? spacing]) =>
-    TextStyle(fontSize: size, fontWeight: weight, color: color, height: height, letterSpacing: spacing);
+TextStyle ts(double size, FontWeight weight,
+        [Color color = C.ink, double? height, double? spacing]) =>
+    TextStyle(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: height,
+        letterSpacing: spacing);
 
 ThemeData buildTheme() {
   final base = ThemeData(

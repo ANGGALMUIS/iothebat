@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/infusion_monitoring.dart';
 import '../services/infusion_service.dart';
 import '../services/eta_background_service.dart';
+import '../services/notifikasi_service.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'demo_ml_screen.dart';
@@ -152,13 +153,6 @@ class _AturScreenState extends State<AturScreen> {
                               ? unavailable
                               : '${monitoring!.dropFactor!.toStringAsFixed(0)} tetes/mL',
                         ),
-                        const _Row(
-                          Icons.science_outlined,
-                          C.aquaTint,
-                          C.aqua,
-                          'Volume target',
-                          'Belum dikirim perangkat',
-                        ),
                         _Row(
                           Icons.monitor_heart_outlined,
                           C.blueTint,
@@ -169,21 +163,7 @@ class _AturScreenState extends State<AturScreen> {
                               : '${monitoring!.dropsPerMinute!.toStringAsFixed(1)} tetes/mnt',
                         ),
                       ]),
-                      _Section('Ambang alarm', [
-                        const _Row(
-                          Icons.timer_outlined,
-                          C.alarmTint,
-                          C.alarmText,
-                          'Waktu aliran berhenti',
-                          'Belum diterapkan',
-                        ),
-                        const _Row(
-                          Icons.scale_outlined,
-                          C.warnTint,
-                          C.warnText,
-                          'Selisih dua sensor',
-                          'Indikator grafik: 20 mL',
-                        ),
+                      _Section('Ambang notifikasi', [
                         ValueListenableBuilder<double>(
                           valueListenable:
                               EtaBackgroundService.instance.leadTimeMenit,
@@ -197,26 +177,42 @@ class _AturScreenState extends State<AturScreen> {
                           ),
                         ),
                       ]),
+                      _Section('Notifikasi', [
+                        FutureBuilder<bool>(
+                          future: NotifikasiService.instance.aktif(),
+                          builder: (context, snapshot) {
+                            final status = snapshot.hasError
+                                ? 'Belum aktif'
+                                : snapshot.data == null
+                                    ? 'Memeriksa...'
+                                    : snapshot.data!
+                                        ? 'Aktif (FCM)'
+                                        : 'Belum aktif';
+                            return _Row(
+                              Icons.notifications_active_outlined,
+                              C.blueTint,
+                              C.blue,
+                              'Notifikasi Firebase',
+                              status,
+                            );
+                          },
+                        ),
+                        _Row(
+                          Icons.volume_up_outlined,
+                          C.aquaTint,
+                          C.aqua,
+                          'Buzzer perangkat',
+                          switch (monitoring?.buzzerActive) {
+                            true => 'Aktif',
+                            false => 'Mati',
+                            null => 'Belum diketahui',
+                          },
+                        ),
+                      ]),
                     ],
                   );
                 },
               ),
-              const _Section('Notifikasi', [
-                _Row(
-                  Icons.send_outlined,
-                  C.blueTint,
-                  C.blue,
-                  'Telegram',
-                  'Status dari event Firebase',
-                ),
-                _Row(
-                  Icons.volume_up_outlined,
-                  C.aquaTint,
-                  C.aqua,
-                  'Buzzer perangkat',
-                  'Belum terhubung',
-                ),
-              ]),
               _Section('Pengujian', [
                 _Row(
                   Icons.science_outlined,

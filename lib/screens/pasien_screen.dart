@@ -53,33 +53,27 @@ class _PasienScreenState extends State<PasienScreen> {
   }
 
   Level _getLevel(InfusionMonitoring data, bool online) {
-    if (!online) return Level.info;
-
-    final status = data.status.toLowerCase();
-
-    if (status.contains('alarm') || status.contains('stopped')) {
-      return Level.alarm;
-    }
-
-    if (status.contains('warning') || status.contains('warn')) {
-      return Level.warn;
-    }
-
     // Status normal hanya jika seluruh data sensor utama tersedia.
     final complete = data.hasValidWeight &&
         data.dropCount != null &&
         data.dropsPerMinute != null &&
         data.flowRate != null;
 
-    if (status == 'monitoring' && complete) {
-      return Level.ok;
-    }
-
-    return Level.info;
+    return levelMonitoring(
+      status: data.status,
+      online: online,
+      lengkap: complete,
+    );
   }
 
   String _statusText(Level level, bool online) {
-    if (!online) return 'Perangkat offline';
+    if (!online) {
+      return switch (level) {
+        Level.alarm => 'Perangkat offline, status terakhir bahaya',
+        Level.warn => 'Perangkat offline, status terakhir peringatan',
+        _ => 'Perangkat offline',
+      };
+    }
     return switch (level) {
       Level.alarm => 'Aliran infus bermasalah',
       Level.warn => 'Perlu pemeriksaan',
@@ -289,7 +283,7 @@ class _PasienScreenState extends State<PasienScreen> {
                     spacing: 18,
                     runSpacing: 8,
                     children: [
-                      _Legend(C.alarm, 'Alarm', alarmCount),
+                      _Legend(C.alarm, 'Bahaya', alarmCount),
                       _Legend(C.warn, 'Peringatan', warnCount),
                       _Legend(C.ok, 'Normal', normalCount),
                     ],
@@ -310,8 +304,8 @@ class _PasienScreenState extends State<PasienScreen> {
                       textAlign: TextAlign.center,
                       style: ts(
                         13,
-                        FontWeight.w600,
-                        attention > 0 ? C.alarmText : C.mintDeep,
+                        FontWeight.w700,
+                        data == null ? C.muted : styleOf(level).text,
                       ),
                     ),
                   ),

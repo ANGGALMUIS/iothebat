@@ -65,6 +65,20 @@ void main() {
     } else {
       for (var i = 0;
           i < 12 &&
+              find
+                  .textContaining('Simulator real-time hanya aktif')
+                  .evaluate()
+                  .isEmpty;
+          i++) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.textContaining('Simulator real-time hanya aktif'),
+        findsOneWidget,
+      );
+      for (var i = 0;
+          i < 12 &&
               find.text('Tampilkan notifikasi lokal contoh').evaluate().isEmpty;
           i++) {
         await tester.drag(find.byType(ListView).first, const Offset(0, -600));
@@ -72,10 +86,6 @@ void main() {
       }
       expect(
         find.textContaining('Aktifkan Firebase Database Emulator'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Simulator real-time hanya aktif'),
         findsOneWidget,
       );
     }

@@ -34,7 +34,7 @@ class EtaPrediksi {
 
   String get keteranganStatus => switch (status) {
         StatusEta.ok => 'Prediksi tidak tersedia',
-        StatusEta.belumCukupData => 'Menunggu data sensor (± 90 detik)',
+        StatusEta.belumCukupData => 'Menunggu data sensor',
         StatusEta.aliranBerhenti => 'Aliran berhenti',
         StatusEta.tidakDiketahui => 'Status prediksi tidak dikenal',
       };
@@ -42,6 +42,7 @@ class EtaPrediksi {
   String get labelSumber => switch (sumber) {
         'model' => 'Prediksi model ML',
         'baseline' => 'Estimasi fisik (fallback)',
+        'awal' => 'Estimasi awal (fisik)',
         _ => 'Sumber tidak diketahui',
       };
 
@@ -49,7 +50,10 @@ class EtaPrediksi {
   String get teksEta {
     if (!berhasil) return keteranganStatus;
 
-    final menit = etaMenit!.round();
+    final nilai = etaMenit!;
+    if (nilai <= 0) return 'Habis';
+    if (nilai < 0.5) return '< 1 menit';
+    final menit = nilai.round();
     if (menit < 60) return '$menit menit';
 
     final jam = menit ~/ 60;

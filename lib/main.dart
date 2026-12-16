@@ -33,13 +33,14 @@ Future<void> main() async {
     );
   }
 
-  // Siapkan penerima FCM, topik, dan izin notifikasi.
+  // Siapkan penerima FCM, topik, izin, dan pemantau status Firebase.
   unawaited(
     NotifikasiService.instance.mintaIzin().catchError((_) => false),
   );
 
   // Prediksi ML berjalan di perangkat dan diperbarui di latar belakang.
   EtaBackgroundService.instance.start();
+  NotifikasiService.instance.mulaiPemantauan();
 
   runApp(const DripApp());
 }

@@ -19,7 +19,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
   int _filter = 0;
   final Set<String> _updatingEvents = {};
 
-  static const _labels = ['Semua', 'Alarm', 'Peringatan'];
+  static const _labels = ['Semua', 'Bahaya', 'Peringatan'];
 
   late final InfusionService _service = widget.service ?? InfusionService();
 
@@ -206,10 +206,12 @@ class _Item extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = styleOf(level);
     final alarm = level == Level.alarm;
+    final warning = level == Level.warn;
+    final berwarna = alarm || warning;
 
     return Panel(
-      color: alarm ? const Color(0xFFFFF7F6) : C.card,
-      border: alarm ? const Color(0xFFF2C4C4) : C.line,
+      color: berwarna ? s.tint : C.card,
+      border: berwarna ? s.solid.withValues(alpha: 0.45) : C.line,
       padding: const EdgeInsets.all(12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,13 +220,13 @@ class _Item extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: alarm ? s.solid : s.tint,
+              color: berwarna ? s.solid : s.tint,
               shape: BoxShape.circle,
             ),
             child: Icon(
               s.icon,
               size: 17,
-              color: alarm ? Colors.white : s.text,
+              color: berwarna ? s.onSolid : s.text,
             ),
           ),
           const SizedBox(width: 12),
@@ -299,18 +301,18 @@ class _Item extends StatelessWidget {
                     ],
                   ),
                 ],
-                if (event.telegramSent) ...[
+                if (event.notifikasiTerkirim) ...[
                   const SizedBox(height: 8),
                   Row(
                     children: [
                       const Icon(
-                        Icons.send_outlined,
+                        Icons.notifications_active_outlined,
                         size: 12,
                         color: C.okText,
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        'Telegram terkirim',
+                        'Notifikasi Firebase terkirim',
                         style: ts(11.5, FontWeight.w600, C.okText),
                       ),
                     ],

@@ -8,7 +8,8 @@ import 'eta_lokal.dart';
 ///
 /// Sesi dibuat mengikuti gaya `eta_infus/simulasi.py`: volume awal berada di
 /// rentang data latih, laju menurun saat kantong makin kosong, serta riwayat
-/// IR dan volume sisa dari load cell disimpan dengan makna masing-masing.
+/// hitungan tetes LDR dan volume sisa dari load cell disimpan dengan makna
+/// masing-masing.
 /// Karena sesi dijalankan sampai kantong benar-benar kosong, `acuanMenit`
 /// adalah sisa waktu sebenarnya dari simulasi, bukan tebakan.
 class DemoEta {
@@ -29,6 +30,8 @@ class DemoEta {
 
   static Future<DemoHasil> jalankan({required bool hampirHabis}) async {
     final mulaiMs = DateTime(2026, 1, 1).millisecondsSinceEpoch;
+    final layanan = EtaLokalService();
+    final massaKosongG = await layanan.massaKosongG;
     final semua = <InfusionHistory>[];
     var tetes = 0.0;
     var detik = 0.0;
@@ -43,14 +46,14 @@ class DemoEta {
       tetes += lajuTetes / 60 * intervalDetik;
       detik += intervalDetik;
 
+      final volumeSisa = math.max(volumeAwalMl - tetes / faktorTetes, 0.0);
       semua.add(
         InfusionHistory(
           timestampMs: mulaiMs + (detik * 1000).round(),
           irVolumeMl: math.min(tetes / faktorTetes, volumeAwalMl),
-          weightVolumeMl: math.max(
-            volumeAwalMl - tetes / faktorTetes,
-            0.0,
-          ),
+          weightVolumeMl: volumeSisa,
+          massaG: massaKosongG + volumeSisa,
+          dropCount: tetes.round(),
         ),
       );
     }
@@ -77,10 +80,10 @@ class DemoEta {
     final potong = semua[indeks];
     final akhir = semua.last;
     final dropCount = (potong.irVolumeMl * faktorTetes).round();
-    final massaG = 20.0 + potong.weightVolumeMl;
+    final massaG = massaKosongG + potong.weightVolumeMl;
     final tsMulai = mulaiMs / 1000.0;
 
-    final prediksi = await EtaLokalService().prediksi(
+    final prediksi = await layanan.prediksi(
       history: riwayat,
       faktorTetes: faktorTetes,
       tsMulai: tsMulai,

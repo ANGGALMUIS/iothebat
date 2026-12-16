@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
@@ -47,7 +48,8 @@ class _DemoMlScreenState extends State<DemoMlScreen> {
 
   Future<void> _muatMeta() async {
     try {
-      final mentah = await rootBundle.loadString('assets/model/model_eta.json');
+      final data = await rootBundle.load('assets/model/model_eta.json');
+      final mentah = utf8.decode(Uint8List.sublistView(data));
       final json = jsonDecode(mentah);
       if (json is Map<String, dynamic> && mounted) {
         setState(() => _meta = json);
@@ -150,23 +152,15 @@ class _DemoMlScreenState extends State<DemoMlScreen> {
       try {
         final izin = await NotifikasiService.instance.mintaIzin();
         if (!mounted) return;
-        if (!izin) {
-          _pesan(
-            'Status dan event ${status.label} tersimpan; izin notifikasi lokal belum aktif.',
-          );
-          return;
-        }
-        await NotifikasiService.instance.tampilkanPeringatanUji(
-          alarm: status == FirebaseDemoStatus.alarm,
-        );
-        if (!mounted) return;
         _pesan(
-          'Event ${status.label} tersimpan. Notifikasi lokal uji ditampilkan.',
+          izin
+              ? 'Status ${status.label} tersimpan. Notifikasi otomatis ditampilkan.'
+              : 'Status dan event ${status.label} tersimpan; izin notifikasi belum aktif.',
         );
       } catch (e) {
         if (!mounted) return;
         _pesan(
-          'Event ${status.label} tersimpan, tetapi notifikasi lokal gagal: $e',
+          'Status dan event ${status.label} tersimpan, tetapi izin notifikasi gagal: $e',
         );
       }
     } catch (e) {
@@ -190,21 +184,7 @@ class _DemoMlScreenState extends State<DemoMlScreen> {
     }
 
     try {
-      await _realtimeSimulator.start(
-        onStatusTransition: izinNotifikasi
-            ? (status) async {
-                try {
-                  await NotifikasiService.instance.tampilkanPeringatanUji(
-                    alarm: status == FirebaseDemoStatus.alarm,
-                  );
-                } catch (e) {
-                  if (mounted) {
-                    setState(() => _errorNotifikasiSimulasi = e.toString());
-                  }
-                }
-              }
-            : null,
-      );
+      await _realtimeSimulator.start();
       if (!mounted) return;
       setState(() {
         _errorNotifikasiSimulasi =
@@ -376,7 +356,7 @@ class _DemoMlScreenState extends State<DemoMlScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'ETA model: ${simulation.etaMinutes == null ? 'Menunggu data (±90 detik)' : '${simulation.etaMinutes!.toStringAsFixed(1)} menit'}'
+                            'ETA: ${simulation.etaMinutes == null ? 'Menunggu data sensor' : '${simulation.etaMinutes!.toStringAsFixed(1)} menit'}'
                             ' · Berjalan: $elapsedMinutes:${elapsedSeconds.toString().padLeft(2, '0')}',
                             style: ts(11.5, FontWeight.w500, C.muted),
                           ),
@@ -501,8 +481,9 @@ class _DemoMlScreenState extends State<DemoMlScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Uji status emulator tidak mengirim push FCM. Status perangkat '
-                'di Home kembali offline setelah 15 detik tanpa pembaruan.',
+                'Uji status emulator memicu notifikasi lokal otomatis untuk '
+                'Peringatan dan Bahaya, bukan push FCM. Status perangkat di '
+                'Home kembali offline setelah 15 detik tanpa pembaruan.',
                 style: ts(11, FontWeight.w500, C.muted, 1.4),
               ),
             ),
@@ -511,8 +492,9 @@ class _DemoMlScreenState extends State<DemoMlScreen> {
             valueListenable: EtaBackgroundService.instance.leadTimeMenit,
             builder: (context, lead, _) => Text(
               'Ambang notifikasi saat ini: ${lead.toStringAsFixed(0)} menit. '
-              'Untuk push Firebase sungguhan, jalankan pengirim FCM '
-              '`python notifikasi_fcm.py --tes`.',
+              'Untuk push Firebase sungguhan, pengirim FCM tepercaya '
+              '(Cloud Function/server) harus mengirim ke topik '
+              '${NotifikasiService.topikFcm}.',
               style: ts(11.5, FontWeight.w500, C.muted, 1.4),
             ),
           ),

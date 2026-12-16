@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../models/eta_prediksi.dart';
+import '../models/infusion_history.dart';
 import '../models/infusion_monitoring.dart';
 import '../services/eta_background_service.dart';
 import '../services/infusion_service.dart';
@@ -28,34 +31,20 @@ class _DetailScreenState extends State<DetailScreen> {
   final InfusionService _infusionService = InfusionService();
   late final Stream<InfusionMonitoring?> _monitoringStream =
       _infusionService.monitoringStream();
-  bool _sendingBuzzerCommand = false;
-  String? _buzzerCommandError;
 
   static const int _offlineAfterSeconds = 15;
 
   Level _getLevel(InfusionMonitoring data, bool isOnline) {
-    if (!isOnline) return Level.info;
-
-    final status = data.status.toLowerCase();
-
-    if (status.contains('alarm') || status.contains('stopped')) {
-      return Level.alarm;
-    }
-
-    if (status.contains('warning') || status.contains('warn')) {
-      return Level.warn;
-    }
-
     final complete = data.hasValidWeight &&
         data.dropCount != null &&
         data.dropsPerMinute != null &&
         data.flowRate != null;
 
-    if (status == 'monitoring' && complete) {
-      return Level.ok;
-    }
-
-    return Level.info;
+    return levelMonitoring(
+      status: data.status,
+      online: isOnline,
+      lengkap: complete,
+    );
   }
 
   bool _isOnline(InfusionMonitoring data) {
@@ -72,7 +61,13 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   String _statusTitle(Level level, bool isOnline) {
-    if (!isOnline) return 'Perangkat offline';
+    if (!isOnline) {
+      return switch (level) {
+        Level.alarm => 'Perangkat offline, status terakhir bahaya',
+        Level.warn => 'Perangkat offline, status terakhir peringatan',
+        _ => 'Perangkat offline',
+      };
+    }
 
     return switch (level) {
       Level.alarm => 'Aliran infus bermasalah',
@@ -80,36 +75,6 @@ class _DetailScreenState extends State<DetailScreen> {
       Level.ok => 'Monitoring normal',
       Level.info => 'Data belum lengkap',
     };
-  }
-
-  Future<void> _turnOffBuzzer() async {
-    setState(() {
-      _sendingBuzzerCommand = true;
-      _buzzerCommandError = null;
-    });
-
-    try {
-      await _infusionService.setBuzzerEnabled(false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Perintah mematikan buzzer dikirim ke perangkat.'),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _buzzerCommandError = 'Gagal mengirim perintah: $error';
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _sendingBuzzerCommand = false;
-        });
-      }
-    }
   }
 
   @override
@@ -120,7 +85,11 @@ class _DetailScreenState extends State<DetailScreen> {
         final data = snapshot.data ?? widget.data;
         final isOnline = snapshot.hasData ? _isOnline(data) : widget.isOnline;
         final level = _getLevel(data, isOnline);
-        return _buildScreen(context, data, isOnline, level);
+        return ValueListenableBuilder<InfusionHistory?>(
+          valueListenable: EtaBackgroundService.instance.riwayatTerakhir,
+          builder: (context, terakhir, _) =>
+              _buildScreen(context, data, isOnline, level, terakhir),
+        );
       },
     );
   }
@@ -130,11 +99,26 @@ class _DetailScreenState extends State<DetailScreen> {
     InfusionMonitoring data,
     bool isOnline,
     Level level,
+    InfusionHistory? terakhir,
   ) {
     final style = styleOf(level);
 
     final weightValid = data.hasValidWeight;
     final weight = weightValid ? data.weight : null;
+    final riwayat = EtaBackgroundService.instance.riwayatLokal.value;
+    final terbaru = riwayat.isNotEmpty ? riwayat.last : terakhir;
+    final adaTren = riwayat.length >= 2;
+    final awal = adaTren ? riwayat.first : null;
+    final volumeLdr = terbaru?.irVolumeMl;
+    final volumeSisa = terbaru?.weightVolumeMl;
+    final infusLdr =
+        adaTren ? math.max(terbaru!.irVolumeMl - awal!.irVolumeMl, 0.0) : null;
+    final infusLoadCell = adaTren
+        ? math.max(awal!.weightVolumeMl - terbaru!.weightVolumeMl, 0.0)
+        : null;
+    final selisih = (infusLdr != null && infusLoadCell != null)
+        ? (infusLoadCell - infusLdr).abs()
+        : null;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -235,7 +219,10 @@ class _DetailScreenState extends State<DetailScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Volume tersisa belum dapat dihitung tanpa kalibrasi tara dan sensor.',
+                            volumeSisa == null
+                                ? 'Menunggu data volume dari sensor.'
+                                : 'Perkiraan volume tersisa: '
+                                    '${volumeSisa.toStringAsFixed(1)} mL',
                             style: ts(12, FontWeight.w500, C.muted),
                           ),
                         ],
@@ -255,6 +242,9 @@ class _DetailScreenState extends State<DetailScreen> {
             decoration: BoxDecoration(
               color: style.tint,
               borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: style.solid.withValues(alpha: 0.45),
+              ),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -282,16 +272,6 @@ class _DetailScreenState extends State<DetailScreen> {
               ],
             ),
           ),
-
-          if (level == Level.alarm) ...[
-            const SizedBox(height: 10),
-            _BuzzerControl(
-              isActive: data.buzzerActive,
-              isSending: _sendingBuzzerCommand,
-              error: _buzzerCommandError,
-              onTurnOff: _sendingBuzzerCommand ? null : _turnOffBuzzer,
-            ),
-          ],
 
           const SizedBox(height: 18),
 
@@ -354,7 +334,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
           const SizedBox(height: 18),
 
-          // Verifikasi dua sensor
+          // Verifikasi sensor tetes LDR dan load cell
           Panel(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -364,7 +344,7 @@ class _DetailScreenState extends State<DetailScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Verifikasi dua sensor',
+                        'Verifikasi tetes LDR & load cell',
                         style: ts(14, FontWeight.w700),
                       ),
                     ),
@@ -386,19 +366,29 @@ class _DetailScreenState extends State<DetailScreen> {
                 ),
                 const SizedBox(height: 12),
                 _VerificationRow(
-                  label: 'Sensor tetes (IR)',
-                  value: 'Belum tersedia',
+                  label: 'Tetes (LDR)',
+                  value: volumeLdr == null
+                      ? 'Belum tersedia'
+                      : '${volumeLdr.toStringAsFixed(1)} mL terinfus'
+                          '${adaTren ? ' · ${infusLdr!.toStringAsFixed(1)} mL tren' : ''}',
                 ),
                 const SizedBox(height: 10),
                 _VerificationRow(
-                  label: 'Load cell',
-                  value: weight == null
-                      ? 'Belum valid'
-                      : '${weight.toStringAsFixed(1)} g',
+                  label: 'Load cell (berat)',
+                  value: volumeSisa != null
+                      ? '${volumeSisa.toStringAsFixed(1)} mL sisa'
+                      : weight == null
+                          ? 'Belum valid'
+                          : '${weight.toStringAsFixed(1)} g',
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Verifikasi belum dapat dilakukan karena data volume dari kedua sensor belum lengkap.',
+                  selisih == null
+                      ? 'Turunkan volume dari berat load cell; verifikasi tren '
+                          'LDR vs load cell membutuhkan minimal dua sampel.'
+                      : selisih > 20
+                          ? 'Selisih tren volume terinfus ${selisih.toStringAsFixed(1)} mL melewati ambang 20 mL.'
+                          : 'Selisih tren volume terinfus ${selisih.toStringAsFixed(1)} mL masih dalam ambang 20 mL.',
                   style: ts(12, FontWeight.w500, C.muted, 1.4),
                 ),
               ],
@@ -431,82 +421,6 @@ class _DetailScreenState extends State<DetailScreen> {
               );
             },
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BuzzerControl extends StatelessWidget {
-  final bool? isActive;
-  final bool isSending;
-  final String? error;
-  final VoidCallback? onTurnOff;
-
-  const _BuzzerControl({
-    required this.isActive,
-    required this.isSending,
-    required this.error,
-    required this.onTurnOff,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final status = switch (isActive) {
-      true => 'Aktif',
-      false => 'Mati',
-      null => 'Belum diketahui',
-    };
-    final statusColor = isActive == true ? C.alarmText : C.muted;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: C.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: C.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                isActive == true ? Icons.volume_up : Icons.volume_off,
-                size: 19,
-                color: statusColor,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Status buzzer',
-                  style: ts(13, FontWeight.w600, C.ink),
-                ),
-              ),
-              Text(status, style: ts(13, FontWeight.w700, statusColor)),
-            ],
-          ),
-          if (isActive != false) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onTurnOff,
-                icon: isSending
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.volume_off),
-                label: Text(isSending ? 'Mengirim...' : 'Matikan buzzer'),
-              ),
-            ),
-          ],
-          if (error != null) ...[
-            const SizedBox(height: 6),
-            Text(error!, style: ts(12, FontWeight.w500, C.alarmText)),
-          ],
         ],
       ),
     );
