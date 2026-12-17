@@ -13,50 +13,66 @@ class InfusionService {
     databaseURL: AppConfig.firebaseDatabaseUrl,
   );
 
-  DatabaseReference get _monitoringRef => _database.ref('infusion/monitoring');
+  DatabaseReference get _monitoringRef =>
+      _database.ref('infusion/monitoring');
 
-  /// Mendengarkan perubahan data monitoring secara real-time.
+  DatabaseReference get _calibrationCommandRef =>
+      _database.ref('infusion/commands/calibration');
+
+  DatabaseReference get _calibrationResultRef =>
+      _database.ref('infusion/calibration');
+
+  // ============================================================
+  // MONITORING
+  // ============================================================
+
   Stream<InfusionMonitoring?> monitoringStream() {
     return _monitoringRef.onValue.map((event) {
       final value = event.snapshot.value;
 
-      if (value == null || value is! Map) {
-        return null;
-      }
+      if (value == null || value is! Map) return null;
 
-      final data = Map<String, dynamic>.from(value);
-
-      return InfusionMonitoring.fromMap(data);
+      return InfusionMonitoring.fromMap(
+        Map<String, dynamic>.from(value),
+      );
     });
   }
 
-  /// Mengambil data monitoring satu kali.
   Future<InfusionMonitoring?> getMonitoring() async {
     final snapshot = await _monitoringRef.get();
     final value = snapshot.value;
 
-    if (value == null || value is! Map) {
-      return null;
-    }
+    if (value == null || value is! Map) return null;
 
-    final data = Map<String, dynamic>.from(value);
-
-    return InfusionMonitoring.fromMap(data);
+    return InfusionMonitoring.fromMap(
+      Map<String, dynamic>.from(value),
+    );
   }
 
-  /// Mengirim perintah reset Drop Count ke ESP32.
+  // ============================================================
+  // RESET DROP COUNT
+  // ============================================================
+
   Future<void> requestResetDropCount() async {
     await _database
         .ref('infusion/commands/reset_drop_count')
         .set(true);
   }
 
-  /// Menyimpan ambang notifikasi agar pemantau FCM memakai nilai yang sama.
+  // ============================================================
+  // PENGATURAN LEAD TIME
+  // ============================================================
+
   Future<void> simpanLeadTimeMenit(double menit) async {
-    await _database.ref('infusion/pengaturan/lead_time_menit').set(menit);
+    await _database
+        .ref('infusion/pengaturan/lead_time_menit')
+        .set(menit);
   }
 
-  /// Membaca histori sensor dari Firebase secara realtime.
+  // ============================================================
+  // HISTORI SENSOR
+  // ============================================================
+
   Stream<List<InfusionHistory>> historyStream({int limit = 30}) {
     final historyRef = _database
         .ref('infusion/history')
@@ -87,7 +103,10 @@ class InfusionService {
     });
   }
 
-  /// Mendengarkan riwayat alarm dan peringatan secara realtime.
+  // ============================================================
+  // EVENT
+  // ============================================================
+
   Stream<List<InfusionEvent>> eventsStream({int limit = 100}) {
     final eventsRef = _database
         .ref('infusion/events')
@@ -122,19 +141,117 @@ class InfusionService {
     });
   }
 
-  /// Menyimpan status penanganan alarm pada Firebase.
   Future<void> tandaiEventDitangani(String id) async {
     if (id.isEmpty) {
-      throw ArgumentError.value(id, 'id', 'ID event tidak boleh kosong.');
+      throw ArgumentError.value(
+        id,
+        'id',
+        'ID event tidak boleh kosong.',
+      );
     }
 
     final update = <String, Object?>{
       'handled': true,
       'handled_at_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
     };
+
     final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId != null) update['handled_by'] = userId;
+
+    if (userId != null) {
+      update['handled_by'] = userId;
+    }
 
     await _database.ref('infusion/events/$id').update(update);
+  }
+
+  // ============================================================
+  // KALIBRASI LOAD CELL
+  // ============================================================
+
+  /// Mengirim perintah TARE.
+  Future<int> requestTare() {
+    return _sendCalibrationCommand('tare');
+  }
+
+  /// Mengirim perintah kalibrasi dengan berat referensi.
+  Future<int> requestCalibration(double referenceWeight) {
+    if (!referenceWeight.isFinite ||
+        referenceWeight < 1 ||
+        referenceWeight > 1000) {
+      throw ArgumentError(
+        'Berat referensi harus antara 1–1000 gram.',
+      );
+    }
+
+    return _sendCalibrationCommand(
+      'calibrate',
+      referenceWeight: referenceWeight,
+    );
+  }
+
+  /// Menghapus kalibrasi yang tersimpan di ESP32.
+  Future<int> requestClearCalibration() {
+    return _sendCalibrationCommand('clear');
+  }
+
+  /// Mengirim perintah ke Firebase.
+  Future<int> _sendCalibrationCommand(
+    String action, {
+    double? referenceWeight,
+  }) async {
+    final requestId =
+        DateTime.now().millisecondsSinceEpoch & 0x7fffffff;
+
+    final data = <String, Object?>{
+      'action': action,
+      'request_id': requestId,
+    };
+
+    if (referenceWeight != null) {
+      data['reference_weight'] = referenceWeight;
+    }
+
+    await _calibrationCommandRef.update(data);
+
+    return requestId;
+  }
+
+  // ============================================================
+  // HASIL KALIBRASI
+  // ============================================================
+
+  Stream<Map<String, dynamic>?> calibrationResultStream() {
+    return _calibrationResultRef.onValue.map((event) {
+      final value = event.snapshot.value;
+
+      if (value is! Map) return null;
+
+      return Map<String, dynamic>.from(value);
+    });
+  }
+
+  /// Menunggu hasil dari ESP32 berdasarkan request_id.
+  ///
+  /// Future selesai jika ESP32 mengirim status success atau failed.
+  Future<Map<String, dynamic>> waitCalibrationResult(
+    int requestId, {
+    Duration timeout = const Duration(seconds: 30),
+  }) {
+    return calibrationResultStream()
+        .where((result) {
+          if (result == null) return false;
+
+          final receivedId = int.tryParse(
+            result['request_id']?.toString() ?? '',
+          );
+
+          final status = result['status']?.toString();
+
+          return receivedId == requestId &&
+              (status == 'success' || status == 'failed');
+        })
+        .first
+        .timeout(timeout)
+        .then((result) => result!);
   }
 }

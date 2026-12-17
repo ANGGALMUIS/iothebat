@@ -18,6 +18,9 @@ class _AturScreenState extends State<AturScreen> {
   final InfusionService _service = InfusionService();
   late final Stream<InfusionMonitoring?> _monitoringStream;
   bool _resettingDropCount = false;
+  bool _calibrating = false;
+  bool _taring = false;
+  bool _clearingCalibration = false;
 
   @override
   void initState() {
@@ -135,6 +138,201 @@ class _AturScreenState extends State<AturScreen> {
       }
     }
   }
+
+  Future<void> _bukaKalibrasi() async {
+    final berat = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) {
+        return const _KalibrasiDialog();
+      },
+    );
+
+    if (berat == null || !mounted) return;
+
+    await _jalankanKalibrasi(berat);
+  }
+
+  Future<void> _jalankanKalibrasi(double berat) async {
+    if (_calibrating) return;
+
+    setState(() => _calibrating = true);
+
+    try {
+      final requestId = await _service.requestCalibration(berat);
+
+      final result = await _service.waitCalibrationResult(
+        requestId,
+        timeout: const Duration(seconds: 45),
+      );
+
+      if (!mounted) return;
+
+      final success = result['status'] == 'success';
+
+      final factor = result['calibration_factor'];
+      final measuredWeight = result['measured_weight'];
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(
+            success ? 'Kalibrasi Berhasil' : 'Kalibrasi Gagal',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                result['message']?.toString() ??
+                    (success
+                        ? 'Kalibrasi berhasil disimpan.'
+                        : 'Kalibrasi tidak berhasil.'),
+              ),
+              if (success) ...[
+                const SizedBox(height: 16),
+                Text('Berat referensi: $berat gram'),
+                if (measuredWeight != null)
+                  Text('Berat terbaca: $measuredWeight gram'),
+                if (factor != null)
+                  Text('Calibration Factor: $factor'),
+              ],
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Kalibrasi gagal atau timeout: $e'),
+          backgroundColor: C.alarm,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _calibrating = false);
+      }
+    }
+  }
+
+  Future<void> _jalankanTare() async {
+    if (_taring) return;
+
+    setState(() => _taring = true);
+
+    try {
+      final requestId = await _service.requestTare();
+
+      final result = await _service.waitCalibrationResult(
+        requestId,
+      );
+
+      if (!mounted) return;
+
+      final success = result['status'] == 'success';
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            success
+                ? 'Tare berhasil. Load cell sudah di-nol-kan.'
+                : 'Tare gagal: ${result['message'] ?? 'Tidak diketahui'}',
+          ),
+          backgroundColor: success ? C.ok : C.alarm,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Tare gagal atau timeout: $e'),
+          backgroundColor: C.alarm,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _taring = false);
+      }
+    }
+  }
+
+  Future<void> _hapusKalibrasi() async {
+    if (_clearingCalibration) return;
+
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus Kalibrasi?'),
+        content: const Text(
+          'Faktor kalibrasi yang tersimpan di ESP32 akan dihapus. '
+          'Load cell perlu dikalibrasi kembali sebelum digunakan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: C.alarm,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (konfirmasi != true || !mounted) return;
+
+    setState(() => _clearingCalibration = true);
+
+    try {
+      final requestId = await _service.requestClearCalibration();
+
+      final result = await _service.waitCalibrationResult(
+        requestId,
+      );
+
+      if (!mounted) return;
+
+      final success = result['status'] == 'success';
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            success
+                ? 'Kalibrasi berhasil dihapus.'
+                : 'Gagal menghapus kalibrasi: ${result['message'] ?? ''}',
+          ),
+          backgroundColor: success ? C.ok : C.alarm,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menghapus kalibrasi: $e'),
+          backgroundColor: C.alarm,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _clearingCalibration = false);
+      }
+    }
+  }
+
+  
 
   @override
   Widget build(BuildContext context) => Column(children: [
@@ -279,6 +477,34 @@ class _AturScreenState extends State<AturScreen> {
                   );
                 },
               ),
+
+              _Section('Kalibrasi perangkat', [
+                _Row(
+                  Icons.scale_outlined,
+                  C.blueTint,
+                  C.blue,
+                  'Kalibrasi Load Cell',
+                  _calibrating ? 'Memproses...' : 'Atur faktor kalibrasi',
+                  onTap: _calibrating ? null : _bukaKalibrasi,
+                ),
+                _Row(
+                  Icons.restart_alt,
+                  C.warnTint,
+                  C.warnText,
+                  'Tare Load Cell',
+                  _taring ? 'Memproses...' : 'Atur berat menjadi 0 gram',
+                  onTap: _taring ? null : _jalankanTare,
+                ),
+                _Row(
+                  Icons.delete_outline,
+                  C.alarmTint,
+                  C.alarm,
+                  'Hapus Kalibrasi',
+                  _clearingCalibration ? 'Memproses...' : 'Hapus faktor tersimpan',
+                  onTap: _clearingCalibration ? null : _hapusKalibrasi,
+                ),
+              ]),
+
               _Section('Manajemen data', [
                 _Row(
                   Icons.restart_alt,
@@ -310,6 +536,93 @@ class _AturScreenState extends State<AturScreen> {
           ),
         ),
       ]);
+}
+
+class _KalibrasiDialog extends StatefulWidget {
+  const _KalibrasiDialog();
+
+  @override
+  State<_KalibrasiDialog> createState() => _KalibrasiDialogState();
+}
+
+class _KalibrasiDialogState extends State<_KalibrasiDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: '13');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _lanjutkan() {
+    final berat = double.tryParse(
+      _controller.text.trim().replaceAll(',', '.'),
+    );
+
+    if (berat == null ||
+        !berat.isFinite ||
+        berat < 1 ||
+        berat > 1000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Masukkan berat antara 1–1000 gram.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.of(context).pop(berat);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Kalibrasi Load Cell'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Masukkan berat benda referensi yang akan digunakan.',
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            decoration: const InputDecoration(
+              labelText: 'Berat referensi',
+              suffixText: 'gram',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Rentang berat: 1–1000 gram.',
+            style: ts(12, FontWeight.w500, C.muted),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _lanjutkan,
+          child: const Text('Lanjutkan'),
+        ),
+      ],
+    );
+  }
 }
 
 class _Section extends StatelessWidget {
