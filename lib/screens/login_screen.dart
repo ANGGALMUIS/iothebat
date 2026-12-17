@@ -79,10 +79,10 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(
-                  Icons.water_drop_rounded,
-                  color: C.blue,
-                  size: 64,
+                Image.asset(
+                  'assets/icon-dripometer.png',
+                  width: 64,
+                  height: 64,
                 ),
                 const SizedBox(height: 16),
                 Text(

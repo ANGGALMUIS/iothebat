@@ -17,6 +17,7 @@ class AturScreen extends StatefulWidget {
 class _AturScreenState extends State<AturScreen> {
   final InfusionService _service = InfusionService();
   late final Stream<InfusionMonitoring?> _monitoringStream;
+  bool _resettingDropCount = false;
 
   @override
   void initState() {
@@ -66,6 +67,71 @@ class _AturScreenState extends State<AturScreen> {
               ),
             ),
           );
+      }
+    }
+  }
+
+  Future<void> _konfirmasiResetDropCount() async {
+    if (_resettingDropCount) return;
+
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reset Drop Count?'),
+        content: const Text(
+          'Apakah kamu yakin ingin mengatur ulang jumlah tetesan '
+          'infus menjadi 0?\n\n'
+          'Data berat, kalibrasi, dan pengaturan perangkat '
+          'tidak akan dihapus.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: C.alarm,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+
+    if (konfirmasi != true || !mounted) return;
+
+    setState(() => _resettingDropCount = true);
+
+    try {
+      await _service.requestResetDropCount();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Perintah reset berhasil dikirim ke perangkat.',
+            ),
+          ),
+        );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengirim perintah reset: $e'),
+            backgroundColor: C.alarm,
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _resettingDropCount = false);
       }
     }
   }
@@ -213,6 +279,18 @@ class _AturScreenState extends State<AturScreen> {
                   );
                 },
               ),
+              _Section('Manajemen data', [
+                _Row(
+                  Icons.restart_alt,
+                  C.warnTint,
+                  C.warnText,
+                  'Reset Drop Count',
+                  _resettingDropCount
+                      ? 'Mengirim perintah...'
+                      : 'Atur ulang ke 0',
+                  onTap: _konfirmasiResetDropCount,
+                ),
+              ]),
               _Section('Pengujian', [
                 _Row(
                   Icons.science_outlined,

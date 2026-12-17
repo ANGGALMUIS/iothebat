@@ -44,6 +44,13 @@ class InfusionService {
     return InfusionMonitoring.fromMap(data);
   }
 
+  /// Mengirim perintah reset Drop Count ke ESP32.
+  Future<void> requestResetDropCount() async {
+    await _database
+        .ref('infusion/commands/reset_drop_count')
+        .set(true);
+  }
+
   /// Menyimpan ambang notifikasi agar pemantau FCM memakai nilai yang sama.
   Future<void> simpanLeadTimeMenit(double menit) async {
     await _database.ref('infusion/pengaturan/lead_time_menit').set(menit);

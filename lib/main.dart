@@ -7,7 +7,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'config/app_config.dart';
 import 'firebase_options.dart';
-import 'screens/auth_gate.dart';
+import 'screens/splash_screen.dart';
 import 'services/eta_background_service.dart';
 import 'services/notifikasi_service.dart';
 import 'theme.dart';
@@ -63,8 +63,7 @@ class DripApp extends StatelessWidget {
         );
       },
 
-      // Halaman sementara untuk pengujian Firebase
-      home: const AuthGate(),
+      home: const SplashScreen(),
     );
   }
 }

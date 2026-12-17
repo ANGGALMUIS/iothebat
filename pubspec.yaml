@@ -30,3 +30,4 @@ flutter:
   assets:
     - .env
     - assets/model/model_eta.json
+    - assets/icon-dripometer.png
