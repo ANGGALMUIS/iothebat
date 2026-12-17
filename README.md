@@ -82,7 +82,7 @@ skema di atas. History Firebase lebih diutamakan daripada riwayat lokal.
 
 - `infusion/monitoring/weight` adalah pembacaan load cell dalam gram. Model
   menganggapnya massa total dan mengurangi tara model (`massa_kosong_g`,
-  saat ini 100 g) dengan asumsi cairan 1 g/mL.
+  saat ini 80 g) dengan asumsi cairan 1 g/mL.
 - `infusion/monitoring/drop_count` berasal dari sensor tetes LDR. Volume
   terinfus = `drop_count / drop_factor`.
 - `infusion/monitoring/drops_per_minute` dan `flow_rate` juga berasal dari
@@ -243,7 +243,7 @@ Aplikasi **tidak memiliki tombol kontrol buzzer**. Status buzzer hanya
 ditampilkan di Pengaturan dari `infusion/monitoring/buzzer_active` (boolean)
 bila firmware mengirimkannya; jika belum ada, aplikasi menampilkan
 "Belum diketahui". Buzzer dimatikan langsung di perangkat lewat tombol fisik
-GPIO 32, atau otomatis mati saat berat infus kembali ke kondisi
+GPIO 26, atau otomatis mati saat berat infus kembali ke kondisi
 normal/peringatan. Firmware terbaru juga menulis status aktual ke
 `buzzer_active`.
 
